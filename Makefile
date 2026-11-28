@@ -13,8 +13,13 @@ SHELL := /bin/bash
 BACKEND  := backend
 FRONTEND := frontend
 
+# La conexión a la base sale solo de `backend/.env` y `backend/.env.test`. Una
+# variable heredada de la shell ganaría a los dos ficheros y podría mandar las
+# pruebas contra desarrollo.
+unexport DB_HOST DB_PORT DB_USER DB_PASSWORD DB_DATABASE ENV_PATH
+
 .DEFAULT_GOAL := help
-.PHONY: help setup start install env migrate clean
+.PHONY: help setup start install env db-up db-down migrate migrate-dev migrate-test test clean
 
 # La ayuda se genera a partir de los comentarios `## ...` de cada target, para
 # que no haya un segundo listado que mantener a mano y que pueda divergir.
@@ -22,7 +27,7 @@ help: ## Muestra esta ayuda
 	@echo "FlowSync — targets disponibles:"
 	@echo ""
 	@grep -E '^[a-zA-Z_-]+:.*## ' $(MAKEFILE_LIST) \
-		| awk 'BEGIN { FS = ":.*## " }; { printf "  make %-8s %s\n", $$1, $$2 }'
+		| awk 'BEGIN { FS = ":.*## " }; { printf "  make %-13s %s\n", $$1, $$2 }'
 	@echo ""
 
 # ---------------------------------------------------------------------------
@@ -46,8 +51,14 @@ env:
 		echo "📝 Creando $(BACKEND)/.env desde .env.example..."; \
 		cp $(BACKEND)/.env.example $(BACKEND)/.env; \
 	else \
-		echo "📝 $(BACKEND)/.env ya existe, no se toca."; \
+		echo "📝 $(BACKEND)/.env ya existe, no se sobrescribe."; \
 	fi
+	@# Un .env anterior a PostgreSQL no trae DB_*: se añaden las que falten.
+	@for var in DB_HOST DB_PORT DB_USER DB_PASSWORD DB_DATABASE; do \
+		grep -q "^$$var=" $(BACKEND)/.env && continue; \
+		echo "📝 Añadiendo $$var a $(BACKEND)/.env..."; \
+		printf '\n%s' "$$(grep "^$$var=" $(BACKEND)/.env.example)" >> $(BACKEND)/.env; \
+	done
 	@if [ ! -f $(FRONTEND)/.env ]; then \
 		echo "📝 Creando $(FRONTEND)/.env desde .env.example..."; \
 		cp $(FRONTEND)/.env.example $(FRONTEND)/.env; \
@@ -61,9 +72,31 @@ env:
 		cd $(BACKEND) && node ace generate:key; \
 	fi
 
-migrate:
-	@echo "🗃️  Ejecutando migraciones..."
-	@cd $(BACKEND) && node ace migration:run
+# ---------------------------------------------------------------------------
+# bases de datos y pruebas
+# ---------------------------------------------------------------------------
+
+# `--wait` no vuelve hasta que los healthchecks dan las dos bases por sanas, y
+# sale con error si alguna no llega.
+db-up: ## Levanta las dos bases y espera a que estén sanas
+	@docker compose up -d --wait db db-test
+
+db-down: ## Para las bases (los datos de desarrollo se conservan)
+	@docker compose down
+
+migrate: migrate-dev migrate-test ## Migra desarrollo y pruebas
+
+migrate-dev: db-up
+	@echo "🗃️  Migrando desarrollo (db)..."
+	@cd $(BACKEND) && NODE_ENV=development node ace migration:run
+
+migrate-test: db-up
+	@echo "🗃️  Migrando pruebas (db-test)..."
+	@cd $(BACKEND) && NODE_ENV=test node ace migration:run
+
+# db-test pierde el esquema cada vez que se para, así que se migra siempre antes.
+test: migrate-test ## Corre las pruebas del backend contra db-test
+	@cd $(BACKEND) && NODE_ENV=test npm test
 
 # ---------------------------------------------------------------------------
 # start
@@ -91,7 +124,7 @@ migrate:
 # delante a él también. Aislar los servidores en su propio grupo con `set -m`
 # no vale: los dejaría en segundo plano y el primer `read` de stdin les
 # provocaría un SIGTTIN, colgando el "Press h" de Adonis y los atajos de Vite.
-start: ## Levanta backend y frontend a la vez
+start: db-up ## Levanta las bases, el backend y el frontend
 	@if [ ! -d $(BACKEND)/node_modules ] || [ ! -d $(FRONTEND)/node_modules ]; then \
 		echo "❌ Faltan dependencias. Ejecuta primero: make setup"; exit 1; \
 	fi

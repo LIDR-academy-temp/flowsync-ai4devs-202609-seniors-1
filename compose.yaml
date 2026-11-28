@@ -1,0 +1,48 @@
+# PostgreSQL 17 + pgvector para desarrollo (`db`) y para pruebas (`db-test`).
+#
+# Las credenciales son locales y de usar y tirar: los puertos solo se publican
+# en 127.0.0.1. Tienen que coincidir con `backend/.env` y `backend/.env.test`.
+#
+# El healthcheck pregunta por TCP (`-h 127.0.0.1`) a propósito: mientras la
+# imagen inicializa la base por primera vez levanta un servidor temporal que solo
+# escucha en el socket Unix, y preguntando por el socket se daría por sana antes
+# de poder aceptar conexiones.
+
+services:
+  db:
+    image: pgvector/pgvector:pg17
+    environment:
+      POSTGRES_USER: flowsync
+      POSTGRES_PASSWORD: flowsync
+      POSTGRES_DB: flowsync
+    ports:
+      - '127.0.0.1:54410:5432'
+    volumes:
+      - pg-dev-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ['CMD', 'pg_isready', '-h', '127.0.0.1', '-U', 'flowsync', '-d', 'flowsync']
+      interval: 2s
+      timeout: 3s
+      retries: 30
+      start_period: 10s
+
+  db-test:
+    image: pgvector/pgvector:pg17
+    environment:
+      POSTGRES_USER: flowsync
+      POSTGRES_PASSWORD: flowsync
+      POSTGRES_DB: flowsync_test
+    ports:
+      - '127.0.0.1:54411:5432'
+    # En memoria y sin volumen: los datos desaparecen al parar el contenedor.
+    tmpfs:
+      - /var/lib/postgresql/data
+    healthcheck:
+      test: ['CMD', 'pg_isready', '-h', '127.0.0.1', '-U', 'flowsync', '-d', 'flowsync_test']
+      interval: 2s
+      timeout: 3s
+      retries: 30
+      start_period: 10s
+
+volumes:
+  pg-dev-data:
