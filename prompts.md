@@ -160,3 +160,18 @@ ve el único color a pelo puesto a propósito. Las tres líneas:
 Un tropiezo: ya existía un `HALLAZGOS.md` con la plantilla del ejercicio s10 y el agente lo sobrescribió
 sin leerlo antes. Lo dijo él mismo. Era lo que pedía el README de s12, y la plantilla sigue en el
 historial (`28e676d`). Commit `aae5d59`.
+
+## Prompt 6
+
+**Modelo:** Opus 5.5
+**Herramienta:** Claude Code
+
+```
+Corrige la línea 1 de HALLAZGOS.md. El recuento de 0 colores a pelo antes del cambio que te pasé era erróneo: el grep usaba \b, que git grep no soporta en macOS, y no encontraba nada. Con el criterio del README, donde bg-blue-600 es un color a pelo, la cuenta es 1 en s12/start (el text-white de ui/button.tsx), 1 tras la barra (2428410) y 2 tras el azul (e8f11a3). Deja esos números y quita la explicación de que bg-blue-600 no es un literal. No toques las líneas 2 y 3.
+```
+
+**Qué salió:** antes de editar, el agente volvió a contar en git en `s12/start`, `2428410` y `e8f11a3`, y le
+salieron los mismos 1, 1 y 2. Sustituyó en la línea 1 el recuento antiguo por esos tres números y quitó
+la explicación de `bg-blue-600`. Dejó intacto el resto de la línea (catálogo 5 → 6 y 59 valores con nombre)
+y no tocó las líneas 2 y 3. Avisó de que el resumen del Prompt 5 seguía dando el 0 como bueno, y no lo
+cambió porque no se le había pedido. Commit `c0373c4`.
