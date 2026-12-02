@@ -43,14 +43,16 @@ export function TasksPage() {
   // El filtro pedido no existe. Va aparte de `loadError` a propósito: son dos
   // finales distintos y compartirlos es justo lo que hay que evitar.
   const [invalidFilter, setInvalidFilter] = useState<string | null>(null)
-  // Cuántas tareas hechas había al cargar la vista por defecto, que las deja
+  // Qué tareas estaban hechas al cargar la vista por defecto, que las deja
   // fuera a propósito. Sirve para dos cosas: medir el progreso y distinguir
-  // «el espacio está vacío» de «no queda nada abierto».
-  const [doneCount, setDoneCount] = useState<number | null>(null)
-  // No se ha podido contarlas. Va aparte de `doneCount === null`, que es
+  // «el espacio está vacío» de «no queda nada abierto». Se guardan los ids y
+  // no solo cuántas son para no contar dos veces una que se marque como hecha
+  // antes de que llegue esta respuesta (ver `doneTotal`).
+  const [doneIds, setDoneIds] = useState<ReadonlySet<number> | null>(null)
+  // No se ha podido saberlo. Va aparte de `doneIds === null`, que es
   // «todavía no lo sé»: sin esto, un fallo dejaría el aviso cargando para
   // siempre, y tratarlo como un cero haría que la barra mintiera.
-  const [doneCountFailed, setDoneCountFailed] = useState(false)
+  const [doneIdsFailed, setDoneIdsFailed] = useState(false)
   const [title, setTitle] = useState('')
   const [statusError, setStatusError] = useState<string | null>(null)
   // Lo que una acción mía se ha llevado fuera de la vista actual. No es un
@@ -81,8 +83,8 @@ export function TasksPage() {
     setTasks(null)
     setLoadError(null)
     setInvalidFilter(null)
-    setDoneCount(null)
-    setDoneCountFailed(false)
+    setDoneIds(null)
+    setDoneIdsFailed(false)
     setNotice(null)
     setStatusError(null)
 
@@ -96,10 +98,10 @@ export function TasksPage() {
       api
         .listTasks(token, 'done')
         .then((done) => {
-          if (!cancelled) setDoneCount(done.length)
+          if (!cancelled) setDoneIds(new Set(done.map((task) => task.id)))
         })
         .catch(() => {
-          if (!cancelled) setDoneCountFailed(true)
+          if (!cancelled) setDoneIdsFailed(true)
         })
     }
 
@@ -233,17 +235,19 @@ export function TasksPage() {
   const activeStatus = TASK_STATUSES.find((status) => status === statusParam)
 
   // Las que se han marcado como hechas desde que cargó la vista por defecto:
-  // ya no se pintan, pero siguen en `tasks` con su estado nuevo. Sumarlas a
-  // las que trajo el servidor es lo que hace que la barra avance en el acto
-  // al marcar una, y que retroceda sola si el cambio no cuaja.
+  // ya no se pintan, pero siguen en `tasks` con su estado nuevo. Juntarlas
+  // con las que trajo el servidor es lo que hace que la barra avance en el
+  // acto al marcar una, y que retroceda sola si el cambio no cuaja. Se juntan
+  // por id y no sumando cuántas son: si se marca una antes de que llegue la
+  // consulta de hechas, esa respuesta ya la trae, y estaría en los dos sitios.
   const doneSinceLoad =
-    tasks?.filter((task) => task.status === 'done').length ?? 0
-  const doneTotal = (doneCount ?? 0) + doneSinceLoad
+    tasks?.filter((task) => task.status === 'done').map((task) => task.id) ?? []
+  const doneTotal = new Set([...(doneIds ?? []), ...doneSinceLoad]).size
 
   // El progreso solo se mide en la vista por defecto. Con un filtro de estado
   // la proporción sería siempre 0 % o 100 % y no diría nada.
   const progress =
-    !statusParam && visibleTasks !== undefined && doneCount !== null
+    !statusParam && visibleTasks !== undefined && doneIds !== null
       ? { done: doneTotal, total: doneTotal + visibleTasks.length }
       : null
 
@@ -359,6 +363,12 @@ export function TasksPage() {
               </Button>
             </AlertDescription>
           </Alert>
+        ) : loadError ? (
+          <>
+            {/* La lista no ha llegado y el error ya está en la alerta de
+                arriba. Pintar aquí un estado vacío sería afirmar que no hay
+                tareas, que es justo lo que no se sabe. */}
+          </>
         ) : visibleTasks.length > 0 ? (
           <ul className="bg-background divide-y rounded-lg border">
             {visibleTasks.map((task) => (
@@ -383,7 +393,7 @@ export function TasksPage() {
               filtro o vuelve a la vista por defecto.
             </p>
           </div>
-        ) : doneCount === null && !doneCountFailed ? (
+        ) : doneIds === null && !doneIdsFailed ? (
           <div
             className="text-muted-foreground flex justify-center p-10"
             role="status"

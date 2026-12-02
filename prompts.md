@@ -148,6 +148,11 @@ clases de la paleta de Tailwind (el `text-white` de `ui/button.tsx`). Con mi cue
 ve el único color a pelo puesto a propósito. Las tres líneas:
 
 1. Dentro del catálogo; sin tokens nuevos; 0 → 0 literales, y 1 → 1 → 2 contando las clases de la paleta.
+
+   > **Nota posterior:** ese 0 de partida y la explicación de que `bg-blue-600` no es un literal quedaron
+   > corregidos en el Prompt 6. El 0 salía de un grep con `\b`, que `git grep` no soporta en macOS; con el
+   > criterio del README la cuenta es 1, 1 y 2.
+
 2. La barra se hizo antes de la regla y del hook. Decidió el `CLAUDE.md` de entonces (shadcn a `ui/`,
    tokens en `index.css`) y el código de al lado, que solo usaba tokens. Los tokens vinieron de serie con
    la plantilla de shadcn, no de buscarlos. Si se esperaba un fallo, no lo hubo; lo torcido vino de la
