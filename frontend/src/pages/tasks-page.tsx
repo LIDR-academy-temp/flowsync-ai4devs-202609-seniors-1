@@ -7,6 +7,7 @@ import { useAuth } from '@/auth/use-auth'
 import { useAuthForm } from '@/auth/use-auth-form'
 import { TaskItem } from '@/components/task-item'
 import { TaskFilter } from '@/components/task-filter'
+import { TaskProgress } from '@/components/task-progress'
 import { FieldError } from '@/components/field-error'
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
@@ -42,9 +43,14 @@ export function TasksPage() {
   // El filtro pedido no existe. Va aparte de `loadError` a propósito: son dos
   // finales distintos y compartirlos es justo lo que hay que evitar.
   const [invalidFilter, setInvalidFilter] = useState<string | null>(null)
-  // Cuántas tareas hechas hay, para distinguir «el espacio está vacío» de
-  // «no queda nada abierto». Solo se resuelve cuando hace falta.
+  // Cuántas tareas hechas había al cargar la vista por defecto, que las deja
+  // fuera a propósito. Sirve para dos cosas: medir el progreso y distinguir
+  // «el espacio está vacío» de «no queda nada abierto».
   const [doneCount, setDoneCount] = useState<number | null>(null)
+  // No se ha podido contarlas. Va aparte de `doneCount === null`, que es
+  // «todavía no lo sé»: sin esto, un fallo dejaría el aviso cargando para
+  // siempre, y tratarlo como un cero haría que la barra mintiera.
+  const [doneCountFailed, setDoneCountFailed] = useState(false)
   const [title, setTitle] = useState('')
   const [statusError, setStatusError] = useState<string | null>(null)
   // Lo que una acción mía se ha llevado fuera de la vista actual. No es un
@@ -76,23 +82,31 @@ export function TasksPage() {
     setLoadError(null)
     setInvalidFilter(null)
     setDoneCount(null)
+    setDoneCountFailed(false)
     setNotice(null)
     setStatusError(null)
 
+    // La vista por defecto no trae las hechas, y sin ellas no hay progreso que
+    // medir. Tampoco se podría decir, con la lista vacía, si es que no hay
+    // nada o que ya está todo hecho — y decir lo primero cuando la verdad es
+    // lo segundo le cuenta al equipo que no ha hecho nada. Una segunda
+    // consulta, en paralelo con la lista, resuelve las dos cosas. Con un
+    // filtro puesto no hace falta: la vista es de un solo estado.
+    if (!statusParam) {
+      api
+        .listTasks(token, 'done')
+        .then((done) => {
+          if (!cancelled) setDoneCount(done.length)
+        })
+        .catch(() => {
+          if (!cancelled) setDoneCountFailed(true)
+        })
+    }
+
     api
       .listTasks(token, statusParam ?? undefined)
-      .then(async (loaded) => {
-        if (cancelled) return
-        setTasks(loaded)
-
-        // Una vista por defecto vacía puede significar dos cosas muy
-        // distintas: que no hay nada, o que ya está todo hecho. Decir la
-        // primera cuando la verdad es la segunda le cuenta al equipo que no ha
-        // hecho nada. Una segunda consulta, y solo en este caso, lo resuelve.
-        if (statusParam || loaded.length > 0) return
-
-        const done = await api.listTasks(token, 'done').catch(() => [])
-        if (!cancelled) setDoneCount(done.length)
+      .then((loaded) => {
+        if (!cancelled) setTasks(loaded)
       })
       .catch((error: unknown) => {
         if (cancelled) return
@@ -218,6 +232,21 @@ export function TasksPage() {
   // confianza, y aquí es donde se nota si no lo era.
   const activeStatus = TASK_STATUSES.find((status) => status === statusParam)
 
+  // Las que se han marcado como hechas desde que cargó la vista por defecto:
+  // ya no se pintan, pero siguen en `tasks` con su estado nuevo. Sumarlas a
+  // las que trajo el servidor es lo que hace que la barra avance en el acto
+  // al marcar una, y que retroceda sola si el cambio no cuaja.
+  const doneSinceLoad =
+    tasks?.filter((task) => task.status === 'done').length ?? 0
+  const doneTotal = (doneCount ?? 0) + doneSinceLoad
+
+  // El progreso solo se mide en la vista por defecto. Con un filtro de estado
+  // la proporción sería siempre 0 % o 100 % y no diría nada.
+  const progress =
+    !statusParam && visibleTasks !== undefined && doneCount !== null
+      ? { done: doneTotal, total: doneTotal + visibleTasks.length }
+      : null
+
   return (
     <div className="bg-muted/40 min-h-svh">
       <header className="bg-background border-b">
@@ -294,6 +323,14 @@ export function TasksPage() {
           </Alert>
         )}
 
+        {/* Sin `loadError`: con la lista sin cargar, las abiertas serían cero
+            y la barra marcaría todo como hecho. */}
+        {progress && progress.total > 0 && !loadError && (
+          <div className="mb-4">
+            <TaskProgress done={progress.done} total={progress.total} />
+          </div>
+        )}
+
         {visibleTasks === undefined ? (
           <div
             className="text-muted-foreground flex justify-center p-10"
@@ -346,7 +383,7 @@ export function TasksPage() {
               filtro o vuelve a la vista por defecto.
             </p>
           </div>
-        ) : doneCount === null ? (
+        ) : doneCount === null && !doneCountFailed ? (
           <div
             className="text-muted-foreground flex justify-center p-10"
             role="status"
@@ -355,16 +392,16 @@ export function TasksPage() {
             <Loader2Icon className="size-6 animate-spin" />
             <span className="sr-only">Comprobando si hay tareas hechas…</span>
           </div>
-        ) : doneCount > 0 ? (
+        ) : doneTotal > 0 ? (
           // Tercer final: no queda nada abierto, pero el equipo sí ha hecho
           // cosas. Decir aquí «todavía no hay nada» sería contarle al equipo
           // que no ha hecho nada.
           <div className="bg-background rounded-lg border p-10 text-center">
             <p className="font-medium">No queda nada pendiente ni en curso</p>
             <p className="text-muted-foreground mx-auto mt-1 mb-4 max-w-sm text-sm">
-              {doneCount === 1
+              {doneTotal === 1
                 ? 'Hay 1 tarea terminada, que esta vista deja fuera a propósito.'
-                : `Hay ${doneCount} tareas terminadas, que esta vista deja fuera a propósito.`}
+                : `Hay ${doneTotal} tareas terminadas, que esta vista deja fuera a propósito.`}
             </p>
             <Button
               variant="outline"
