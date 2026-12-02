@@ -153,6 +153,12 @@ Organización de `src/`:
 - `routes/` — `app-routes.tsx` más los guards `protected-route.tsx` y `public-only-route.tsx`.
 - `pages/`, `components/` — pantallas y componentes propios.
 
+### Catálogo de interfaz
+
+- Antes de escribir interfaz, consulta las piezas que ya existen en `src/components/ui/` (y sus variantes y tamaños) y reutilízalas.
+- Si falta una pieza reutilizable, se incorpora a `src/components/ui/` (con `npx shadcn@latest add` si existe allí) y se compone desde fuera; no se dibuja a mano dentro de una pantalla.
+- Los colores salen de los valores con nombre de `src/index.css` (`bg-primary`, `text-muted-foreground`…), nunca hexadecimales, `rgb()`/`oklch()` ni clases de paleta cruda (`bg-blue-600`). Si falta un valor, se declara en `index.css`. El hook `PostToolUse` `.claude/hooks/colores-fuera-del-catalogo.sh` avisa (sin bloquear) cuando se escribe uno fuera de `index.css`.
+
 La URL de la API sale de `VITE_API_URL` (ver `frontend/.env.example`); por defecto `http://localhost:3333`.
 
 ## Reglas de proceso

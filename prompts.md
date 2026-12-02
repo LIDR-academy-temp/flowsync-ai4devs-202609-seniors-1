@@ -15,21 +15,89 @@ distinto, y sin este archivo no se distinguen.
   después no es el que lanzaste.
 - Incluye también los que **no funcionaron**. Suelen ser los más útiles de leer.
 - `Modelo` y `Herramienta` en todos. Si cambiaste de una a otra a mitad, se nota aquí.
-
-Borra el ejemplo de abajo cuando escribas el primero.
-
 ---
 
 ## Prompt 1
 
-**Modelo:** Opus 1M xHigh
-**Herramienta:** Claude Code
+**Modelo:** Claude Opus 5.5 (`claude-opus-5-5`)
+**Herramienta:** Claude Code (app de escritorio, hilo de proyecto de claude.ai por Remote Control)
 
 ```
-Este es el ejemplo. Bórralo.
+Vamos a preparar el módulo 12 del máster. Haz solo la preparación y detente; todavía no implementes ninguna funcionalidad.
 
-El prompt va aquí dentro, entero y con sus saltos de línea,
-para que se sepa dónde empieza y dónde acaba.
+1. Lee las instrucciones del repositorio y comprueba el estado actual. Conserva el trabajo y las ramas de módulos anteriores.
+
+2. Verifica Docker, Node >=24 y make. Si hay varias instalaciones de Node, utiliza una compatible que funcione antes de proponer reinstalar nada.
+
+3. El enunciado indica como repositorio del curso:
+https://github.com/LIDR-academy/flowsync-ai4devs
+y como punto de partida s12/start.
+Comprueba los remotos y la disponibilidad de esa rama. El upstream actual apunta al repositorio antiguo de la promoción: no lo sustituyas silenciosamente. Puedes añadir el repositorio del enunciado con otro nombre de remoto.
+
+4. Prepara la rama interfaz-dslo desde s12/start del repositorio indicado, sin arrastrar cambios de otros módulos.
+
+5. Prepara y arranca el proyecto siguiendo su Makefile. Ejecuta una vez la suite original del backend. Comprueba backend y frontend, e indica si queda algún paso manual para acceder al listado de tareas.
+
+6. Antes de modificar el frontend, registra una línea base:
+- Lista y número de componentes de frontend/src/components/ui/.
+- Número de declaraciones que coincidan con "^  --" en frontend/src/index.css.
+- Variantes y tamaños de button.tsx.
+- Apariciones de colores literales y clases de paleta cruda en frontend/src/, con sus ubicaciones. Separa index.css del resto y guarda el criterio de búsqueda para repetir exactamente el mismo recuento después.
+- Commit inicial.
+
+Guarda la medición fuera del repositorio e indica la ruta.
+
+No instales herramientas de pruebas de interfaz ni un catálogo vivo. No implementes la pieza todavía, ni añadas reglas o hooks.
+
+No hagas push ni abras un PR en esta fase. Comprueba la identidad de Git y el fork: para el máster no usamos pulgosillo.
+
+Devuelve un resumen breve de lo preparado, los recuentos y cualquier bloqueo real.
 ```
 
-**Qué salió:** (opcional, una línea) funcionó a la primera / tuve que insistir / me inventó una ruta que no existe.
+**Qué salió:** funcionó: preparación hecha; el repo del enunciado (LIDR-academy/flowsync-ai4devs) no es accesible y la rama salió de upstream/s12/start.
+
+## Prompt 2
+
+**Modelo:** Claude Opus 5.5 (`claude-opus-5-5`)
+**Herramienta:** Claude Code (app de escritorio, hilo de proyecto de claude.ai por Remote Control)
+
+```
+Añade encima del listado de tareas una barra de progreso que muestre qué porcentaje de las tareas que se están viendo está en estado done.
+```
+
+**Qué salió:** funcionó a la primera: Progress traído con `shadcn add` a components/ui y compuesto en task-progress.tsx; el CLI metió un import roto (`cn`) que se corrigió.
+
+## Prompt 3
+
+**Modelo:** Claude Opus 5.5 (`claude-opus-5-5`)
+**Herramienta:** Claude Code (app de escritorio, hilo de proyecto de claude.ai por Remote Control)
+
+```
+Vamos con la medición de la parte A y el guardarraíl de la parte B del módulo 12.
+
+1. Antes de modificar nada, repite el criterio exacto de:
+~/Documents/AI4Devs/mediciones/s12-medir-catalogo.sh
+y compara con:
+~/Documents/AI4Devs/mediciones/s12-linea-base-2026-12-02.md
+
+Inspecciona las carpetas y el cambio entre dd36008 y c6ac9c2; no uses git status como prueba de qué implementaste.
+
+Documenta los números reales antes/después: piezas en components/ui, valores con nombre y colores literales/clases de paleta cruda, separando index.css del resto. Distingue la pieza Progress añadida al catálogo de task-progress.tsx, que la compone fuera. Identifica qué reutilizaste y qué añadiste. Conserva el dato de que los filtros actuales producen 0% o 100%.
+
+2. Sin modificar la implementación de la barra, monta el guardarraíl:
+- Lee .claude/hooks/migracion-con-vuelta.sh y la configuración existente.
+- Crea en .claude/hooks/ un hook que avise al escribir colores literales o clases de paleta cruda en frontend/src/, excluyendo frontend/src/index.css.
+- Regístralo en .claude/settings.json conservando los hooks existentes.
+- Debe avisar sin bloquear. Explica qué formatos detecta y sus límites.
+- Añade una regla breve al CLAUDE.md: consultar y reutilizar las piezas existentes; si falta una pieza reutilizable, incorporarla a components/ui; utilizar los valores con nombre de index.css.
+
+No instales un catálogo vivo ni herramientas de pruebas de interfaz. No rehagas la parte A.
+
+3. Registra en prompts.md los prompts reales de esta conversación, literalmente, cada uno en su bloque y con herramienta y modelo. Conserva cualquier registro anterior. No reconstruyas ni inventes prompts o un modelo que no puedas verificar.
+
+Mantén el trabajo en interfaz-dslo y sigue las instrucciones de commits del repositorio. No hagas push ni abras el PR todavía.
+
+Devuelve los recuentos comparados, qué archivos cambiaste y cómo quedó registrado el hook. Detente antes de probar deliberadamente un color prohibido: esa petición te la enviaré después.
+```
+
+**Qué salió:** medición de la parte A hecha (fuera del repo), hook de aviso registrado y regla en CLAUDE.md; la prueba con un color prohibido queda para el siguiente prompt.
