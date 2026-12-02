@@ -31,6 +31,9 @@ export function TaskProgress({ tasks }: TaskProgressProps) {
       </div>
       <Progress
         value={percent}
+        // El color se pone desde aquí y no tocando `ui/progress.tsx`, que es
+        // del generador: el carril y el relleno, por su `data-slot`.
+        className="bg-progress/20 [&>[data-slot=progress-indicator]]:bg-progress"
         aria-labelledby="task-progress-label"
         aria-valuetext={`${done} de ${total} tareas hechas`}
       />
