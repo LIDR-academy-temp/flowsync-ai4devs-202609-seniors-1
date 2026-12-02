@@ -44,3 +44,29 @@ fallo que ya existía: al marcar como hecha la última tarea abierta, la pantall
 en «Comprobando si hay tareas hechas…». La CLI de shadcn instaló por error el paquete de npm `cn`;
 el agente lo quitó y corrigió el import. Lo probó en el navegador (15 de 40 → 37 %; tras marcar
 una, 16 de 40 → 40 %; con el filtro «Hecho» la barra no aparece) y lo commiteó (`2428410`).
+
+## Prompt 2
+
+**Modelo:** Opus 5.5
+**Herramienta:** Claude Code
+
+```
+Mide, sin tocar nada, el cambio que añadió la barra de progreso a la pantalla de tareas:
+
+1. ¿La pieza nueva ha entrado en src/components/ui/, que es donde vive el catálogo, o se ha quedado fuera?
+2. ¿Ha usado los valores con nombre de src/index.css, o ha escrito algún color a pelo? Compara con el número de colores a pelo que había antes del cambio.
+3. ¿Ha reutilizado alguna pieza que ya existía, o ha dibujado los elementos de interfaz por su cuenta?
+```
+
+**Qué salió:** midió el commit `2428410` contra el anterior, sin tocar nada.
+
+1. **Sí entró en el catálogo:** la barra es el `Progress` de shadcn, en `ui/progress.tsx`. El texto
+   «N de M tareas hechas» y el porcentaje van en `components/task-progress.tsx`, fuera de `ui/`, junto a
+   las otras piezas propias de la pantalla. Señaló un matiz: `ui/progress.tsx` lleva una edición manual
+   (el import de `cn`), aunque el `CLAUDE.md` dice que lo de `ui/` no se toca a mano.
+2. **Solo tokens:** antes había 1 color a pelo (`text-white` en `ui/button.tsx`, que viene así de shadcn)
+   y después sigue habiendo 1. El commit no añadió ninguno; usa `bg-primary`, `bg-primary/20` y
+   `text-muted-foreground`. Hubo un tropiezo al medir: la primera pasada dio 0 incluso en `index.css`
+   porque `git grep -E` no entiende `\b`. Lo detectó y repitió el conteo con `-P`.
+3. **Reutilizó:** la barra sale del primitivo de `radix-ui`, que ya era dependencia del proyecto. Lo único
+   montado a mano es el texto de encima (un `div` y dos `span`), porque en el catálogo no había nada para eso.
