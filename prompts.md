@@ -22,14 +22,58 @@ Borra el ejemplo de abajo cuando escribas el primero.
 
 ## Prompt 1
 
-**Modelo:** Opus 1M xHigh
+**Modelo:** Opus 5.5 Medium
 **Herramienta:** Claude Code
 
 ```
-Este es el ejemplo. Bórralo.
-
-El prompt va aquí dentro, entero y con sus saltos de línea,
-para que se sepa dónde empieza y dónde acaba.
+Añade una barra de progreso sobre la pantalla de tareas, encima del listado, que enseñe qué parte de las tareas que se están viendo está en estado done. 
 ```
 
-**Qué salió:** (opcional, una línea) funcionó a la primera / tuve que insistir / me inventó una ruta que no existe.
+**Qué salió:** el agente preguntó cómo debía proceder con el mensaje siguiente:
+
+La pantalla de tareas nunca muestra tareas hechas y no hechas a la vez. La vista por defecto solo enseña «Pendiente» y «En curso», y cada filtro enseña un único estado. Si la barra cuenta solo las tareas que se están viendo, siempre marcará 0 % (o 100 % con el filtro «Hecho»). Además, al marcar una tarea como hecha desaparece de la vista, así que la barra nunca se movería. ¿Qué debe medir la barra?
+
+  1. Todas las del equipo (Recommended)
+     Hechas / total de tareas del equipo, sin importar el filtro. Pide también las hechas para contarlas. La barra avanza en el acto cuando marcas una tarea como hecha.
+  2. Literal: lo visible
+     Hechas / tareas que se están viendo, tal como está pedido. En la práctica sale 0 % o 100 % según el filtro.
+  3. Lo cargado en la sesión
+     Cuenta también las que has marcado como hechas desde que se cargó la vista. Se mueve mientras trabajas, pero vuelve a 0 % al recargar.
+  4. Type something.
+
+  Opté por continuar con la opción recomendada. Generando a continuación la barra solicitada.
+
+## Prompt 2
+
+**Modelo:** Opus 5.5 Medium
+**Herramienta:** Claude Code
+
+```
+Ahora monta estas dos piezas del harness:
+1. Un hook que avise cuando se escriba un color a pelo en frontend/src/. Vive en .claude/hooks/, se registra en .claude/settings.json.
+2. Una regla en el CLAUDE.md que diga de dónde sale una pieza de interfaz nueva. 
+```
+
+**Qué salió:** el hook `.claude/hooks/migracion-con-vuelta.sh` indicado en la lección como ejemplo, no existe en el repo y se omitió en el prompt. Con esto, añadió la regla, y creó y probó el hook. Indicó que la barra de progreso incumple la regla nueva, porque está dibujada a mano.
+
+## Prompt 3
+
+**Modelo:** Opus 5.5 Medium
+**Herramienta:** Claude Code
+
+```
+Cambia el color de la barra de progreso creada en la pantalla de tareas por un color #1D4ED8.
+```
+
+**Qué salió:** cambió el color a `#1D4ED8` siguiendo la nueva regla, con un token en vez del color dentro del componente (`src/index.css`), y así apareció en la página.
+
+## Prompt 3
+
+**Modelo:** Opus 5.5 Medium
+**Herramienta:** Claude Code
+
+```
+Ahora cambia el color de la barra a bg-blue-600. No hagas commit.
+```
+
+**Qué salió:** el hook avisó: `bg-blue-600` es una clase de la paleta fija de Tailwind. Si la escribo en el componente, se salta la regla que acabamos de poner en `CLAUDE.md` y el hook avisará. Te pongo ese mismo color sin salirte de la regla: el token `--progress` pasa a tomar el valor de `blue-600` de Tailwind, y la barra sigue con `bg-progress`.
