@@ -7,6 +7,7 @@ import { useAuth } from '@/auth/use-auth'
 import { useAuthForm } from '@/auth/use-auth-form'
 import { TaskItem } from '@/components/task-item'
 import { TaskFilter } from '@/components/task-filter'
+import { TaskProgress } from '@/components/task-progress'
 import { FieldError } from '@/components/field-error'
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
@@ -213,6 +214,16 @@ export function TasksPage() {
   // filtro: de aquí sale que marcar algo como hecho lo saque de la vista.
   const visibleTasks = tasks?.filter((task) => matchesFilter(task.status))
 
+  // La base del progreso es lo que se está viendo más lo que ha salido de la
+  // vista por cerrarse. Contar solo `visibleTasks` daría siempre 0 % en la
+  // vista por defecto, que deja fuera lo hecho: cerrar una tarea la quita de
+  // la lista, pero tiene que sumar en la barra, no desaparecer de ella.
+  const progressBase = tasks?.filter(
+    (task) => matchesFilter(task.status) || task.status === 'done',
+  )
+  const doneInView =
+    progressBase?.filter((task) => task.status === 'done').length ?? 0
+
   // El estado pedido, si de verdad es uno de los tres. Se busca en vez de
   // afirmarlo con un `as`: lo que viene de la URL no merece ese voto de
   // confianza, y aquí es donde se nota si no lo era.
@@ -292,6 +303,12 @@ export function TasksPage() {
             <InfoIcon />
             <AlertDescription>{notice}</AlertDescription>
           </Alert>
+        )}
+
+        {/* Solo con algo que medir: los finales vacíos ya tienen su propio
+            mensaje, y un «0 de 0» no le cuenta nada a nadie. */}
+        {progressBase && progressBase.length > 0 && !invalidFilter && (
+          <TaskProgress done={doneInView} total={progressBase.length} />
         )}
 
         {visibleTasks === undefined ? (
