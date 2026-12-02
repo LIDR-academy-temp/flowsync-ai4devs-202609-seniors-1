@@ -180,3 +180,59 @@ salieron los mismos 1, 1 y 2. Sustituyó en la línea 1 el recuento antiguo por 
 la explicación de `bg-blue-600`. Dejó intacto el resto de la línea (catálogo 5 → 6 y 59 valores con nombre)
 y no tocó las líneas 2 y 3. Avisó de que el resumen del Prompt 5 seguía dando el 0 como bueno, y no lo
 cambió porque no se le había pedido. Commit `c0373c4`.
+
+## Prompt 7
+
+**Modelo:** Opus 5.5
+**Herramienta:** Claude Code
+
+```
+Corrige estos hallazgos de la revisión adversarial del PR #110, sin quitar el bg-blue-600 de task-progress.tsx, que es una excepción pedida a propósito.
+
+Código de la barra:
+1. frontend/src/components/task-progress.tsx:16: el porcentaje se desvía en 1 por coma flotante (29 de 100 da 28 %). Calcúlalo como Math.floor((done * 100) / total).
+2. frontend/src/pages/tasks-page.tsx:386-424: si falla la carga de la lista, la página pinta los estados vacíos («No queda nada pendiente…», «Escribe un título para crear la primera tarea») debajo de la alerta de error. Con loadError no debe pintarse ninguno.
+3. frontend/src/pages/tasks-page.tsx:95-104 y 235-241: si se marca una tarea como hecha antes de que llegue la consulta de hechas, se cuenta dos veces (en doneCount y en doneSinceLoad) y la barra se infla en 1.
+4. La barra no declara su valor a los lectores de pantalla: ui/progress.tsx no le pasa value a Radix, así que queda indeterminada y sin aria-valuenow. No edites ui/progress.tsx; resuélvelo desde TaskProgress.
+
+Hook .claude/hooks/colores-con-nombre.sh:
+5. No detecta drop-shadow-*, text-shadow-* ni inset-ring-*.
+6. No lee MultiEdit (edits[].new_string).
+7. Marca como color a pelo hsl(var(--x)), rgb(var(--x) / 0.5) y oklch(var(--x)), que usan un token.
+8. Deja un ) pegado a algunos hexadecimales en el aviso.
+Actualiza la cabecera con lo que sigue sin ver.
+
+Documentación:
+9. HALLAZGOS.md, línea 1: dice que la barra usa bg-primary, pero desde e8f11a3 el indicador lleva bg-blue-600. Que describa la barra entregada. Añade también que la barra no mide «lo que se está viendo» como pide el README: en la vista por defecto cuenta hechas / (abiertas + hechas), y con un filtro de estado no aparece.
+10. HALLAZGOS.md, línea 3: añade lo que la revisión encontró que el guardarraíl no cubre. La regla de CLAUDE.md manda pasar por shadcn, que entra por Bash, donde el hook no mira, y su plantilla ya trae un color a pelo (text-white en ui/button.tsx). La regla tampoco prevé excepciones, así que el azul pedido avisará cada vez que se edite esa línea.
+11. prompts.md:146-150, resumen del Prompt 5: no lo reescribas, porque es lo que salió en su momento. Añade al lado una nota que diga que ese 0 y la explicación de que bg-blue-600 no es un literal quedaron corregidos en el Prompt 6.
+
+Cuando acabes, compila y pasa el lint del frontend, y sube los cambios a la rama del PR.
+```
+
+**Qué salió:** corrigió los once hallazgos sin quitar el `bg-blue-600` ni tocar `ui/progress.tsx`, en un solo
+commit (`7a3f24d`) subido a la rama del PR. Compiló, pasó el lint y Prettier no tenía nada que cambiar.
+
+- **Barra:**
+  - El porcentaje usa `floor(done * 100 / total)`: 29 de 100 da 29 %.
+  - Con `loadError` no se pinta ningún estado vacío.
+  - Las hechas se juntan por id (las de la consulta y las marcadas en la sesión), así que ya no cuentan
+    dos veces.
+  - `TaskProgress` pasa `aria-valuenow` a Radix, que aplica las props recibidas después de las suyas.
+    Lo comprobó renderizando el componente en el servidor: salen `aria-valuenow` y los límites 0 y 100.
+    Queda `data-state="indeterminate"`, que solo afecta a los estilos.
+- **Hook:**
+  - Detecta `drop-shadow-*`, `text-shadow-*` e `inset-ring-*`.
+  - Lee MultiEdit; para ello va en su propio grupo `Write|Edit|MultiEdit`, y el de Prettier no cambia.
+  - Ya no avisa de las funciones cuyo primer argumento es un token (también `oklch(from var(--x) …)`),
+    pero sigue avisando si mezclan literal y token.
+  - Ya no deja el `)` pegado a los hexadecimales.
+  - La cabecera dice lo que sigue sin ver.
+  - Lo probó caso por caso, y los casos anteriores siguen igual.
+- **Documentación:** `HALLAZGOS.md` describe la barra entregada, lo que mide de verdad y lo que la
+  revisión encontró que no cubre el guardarraíl. El resumen del Prompt 5 lleva una nota que remite al
+  Prompt 6.
+
+Por el camino, el hook avisó del `bg-blue-600` al editar `task-progress.tsx`, que es justo lo que dice
+el hallazgo 10. Prettier revolvió un comentario dentro de un ternario y el agente lo rehízo. Los arreglos
+2 y 3 no se probaron en el navegador, porque el backend estaba parado.
