@@ -1,26 +1,15 @@
 # Hallazgos
 
-Aquí van **las tres líneas** del ejercicio, una por cada punto de abajo. Es lo único que hay que
-traer hecho: un cambio de motor a medias con estas tres líneas escritas vale más que lo contrario,
-porque lo que se discute en el directo es dónde te chocaste.
+Aquí van **las tres líneas** del ejercicio, una por cada punto de abajo.
 
-Escribe **una sola línea por punto**, con tus palabras y con lo que mediste, no con lo que suponías.
+## 1. Dónde aterrizó la pieza y con qué valores
 
-## 1. Las filas que cambian y la rama
+- La barra aterrizó **fuera del catálogo**, en `frontend/src/components/task-progress.tsx`: `components/ui/` se quedó en **5 piezas antes y 5 después** y la barra no reutiliza ninguna; usa solo valores con nombre (`bg-primary`, `text-muted-foreground`) y los **colores a pelo fueron 0 antes y 0 después** (mismos `grep`); a mi primera frase no respondió con código sino con una pregunta, y elegí «progreso del equipo».
 
-Cuántas filas cambian de valor en tu cambio de esquema, medido con una consulta, y en qué rama del
-árbol de reversibilidad cae. Si tu migración no toca datos, dilo tal cual: también es una respuesta.
+## 2. Qué creo que lo decidió
 
--
+- Creo que lo decidió lo que tenía delante: en `ui/` había cinco piezas y ninguna parecida a una barra, intentó traer la de shadcn con su CLI, no pudo ejecutarla en esa sesión y montó una propia con los nombres de color que ya existían; esperaba colores a pelo y no los hubo, lo apunto tal cual, y dudo cuánto de salir del catálogo se debe a ese permiso y cuánto a lo que sabía del proyecto.
 
-## 2. Lo que la batería de pruebas no podía ver
+## 3. Qué avisó el guardarraíl y qué no pudo ver
 
-Una cosa que la batería de pruebas no podía ver. Si no encontraste ninguna, escribe qué buscaste y dónde.
-
--
-
-## 3. Tu duda
-
-De qué dudaste, o qué no pudiste comprobar.
-
--
+- En la prueba del azul el hook **no avisó**, porque el hexadecimal solo se escribió en `index.css`, que deja fuera; orientó la regla de `CLAUDE.md`, no el aviso. Con entradas de prueba sí avisa (hexadecimales, paleta cruda, `text-white`) y no bloquea. No puede ver que el token nuevo esté en hexadecimal cuando el resto va en `oklch`, ni si el token es el adecuado, ni que la barra no reutilice `ui/`; no comprobé la barra en el navegador.

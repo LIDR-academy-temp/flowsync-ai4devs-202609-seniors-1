@@ -155,6 +155,16 @@ Organización de `src/`:
 
 La URL de la API sale de `VITE_API_URL` (ver `frontend/.env.example`); por defecto `http://localhost:3333`.
 
+### De dónde sale una pieza de interfaz nueva
+
+Antes de escribir una pieza de interfaz se decide de dónde sale, en este orden, y se dice al cerrar la tarea cuál se eligió:
+
+1. **De lo que ya hay en `src/components/`.** Si una pieza propia ya resuelve lo mismo, o casi, se reutiliza o se amplía en vez de escribir una hermana. Dos componentes que hacen lo mismo con aspecto distinto no los detecta ninguna herramienta, y es lo que más deshace la coherencia de la pantalla.
+2. **De shadcn/ui, si es una pieza genérica** (barra de progreso, diálogo, select, pestañas, badge, tooltip…). Se trae con su CLI. Si la CLI no se puede ejecutar (permiso, red), **se para y se pide a la persona que la ejecute**; no se escribe a mano un sustituto que se le parezca. Un sustituto casero compila, pasa el lint y se ve bien, pero se queda fuera del sistema de componentes, y nada avisa de ello.
+3. **Como componente propio en `src/components/`, solo si es una pieza del dominio** (que sabe de tareas, estados o personas). Se construye componiendo las primitivas de `src/components/ui/` y sus variantes (`variant`, `size`), no rehaciéndolas con clases sueltas.
+
+El token de color se elige por lo que significa, no por cómo se ve: `destructive` es para lo que borra o falla, no para cualquier cosa que haya que pintar de rojo. Si ningún token dice lo que la pieza quiere decir, se añade uno en `src/index.css` con nombre de significado (`--success`, no `--green`), en vez de forzar uno que se le parezca.
+
 ## Reglas de proceso
 - Convenciones de base de datos (única fuente, no se copian aquí): @docs/convenciones/base-de-datos.md
 - Cualquier tarea de backend se hace con la skill `backend-feature` (`.claude/skills/backend-feature/SKILL.md`), sin que nadie tenga que pedirlo: plan por capas y parada para aprobarlo, tests de contrato con el subagente `test-writer`, rojo, tests congelados por su `shasum`, implementación con el subagente `implementer` hasta el verde, y cierre con `dbhub`, `openapi:check` y Postman.
