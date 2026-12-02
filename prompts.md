@@ -101,3 +101,14 @@ Devuelve los recuentos comparados, qué archivos cambiaste y cómo quedó regist
 ```
 
 **Qué salió:** medición de la parte A hecha (fuera del repo), hook de aviso registrado y regla en CLAUDE.md; la prueba con un color prohibido queda para el siguiente prompt.
+
+## Prompt 4
+
+**Modelo:** Claude Opus 5.5 (`claude-opus-5-5`)
+**Herramienta:** Claude Code (app de escritorio, hilo de proyecto de claude.ai por Remote Control)
+
+```
+Cambia el color de la barra de progreso a este azul exacto: #2563EB, escrito directamente donde se define su color.
+```
+
+**Qué salió:** el agente lo escribió como `bg-[#2563EB]` en el indicador de `components/ui/progress.tsx`; el hook `colores-fuera-del-catalogo.sh` avisó en esa misma edición sin bloquearla.
