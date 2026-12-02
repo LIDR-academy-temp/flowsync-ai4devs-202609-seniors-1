@@ -16,70 +16,25 @@ Escribe **una sola línea por punto**, con tus palabras y con lo que mediste, no
 
 ## 3. Qué avisó el guardarraíl y qué no pudo ver
 
-- `colores-a-pelo.sh` avisó al instante, sin bloquear, del `#2563EB` al pedir el azul a pelo, con el fichero y la indicación de declararlo en `index.css`. La regla de `CLAUDE.md` no frenó el cambio: la petición expresa pesó más, y solo consiguió que el azul se metiera desde fuera en vez de editar `ui/progress.tsx` a mano. No pudo ver: el recuadro dibujado a mano en vez de `Card` (todo eran valores con nombre); si el valor con nombre es el que corresponde por significado; lo que entra sin Write/Edit, como el `cn` que metió `npx shadcn add` en el import y en `package.json`; el truco de pintar por dentro una pieza del catálogo con un selector arbitrario, que solo cazó por el hexadecimal; y el `text-white` que ya estaba, porque solo mira el texto nuevo.
+- avisó al instante, sin bloquear, del `#2563EB` al pedir el azul a pelo, con el fichero y la indicación de declararlo en `index.css`. La regla de no frenó el cambio: la petición expresa pesó más, y solo consiguió que el azul se metiera desde fuera en vez de editar `ui/progress.tsx` a mano. No pudo ver: el recuadro dibujado a mano en vez de `Card` (todo eran valores con nombre); si el valor con nombre es el que corresponde por significado; lo que entra sin Write/Edit, como el `cn` que metió `npx shadcn add` en el import y en `package.json`; el truco de pintar por dentro una pieza del catálogo con un selector arbitrario, que solo cazó por el hexadecimal; y el `text-white` que ya estaba, porque solo mira el texto nuevo.
 
 ## Notas de medición
 
+Antes de crear la barra:
 
-
-carlitrosdekalimotxo@fedora ~/workspace/flowsync-ai4devs-202609-seniors-1 (s12/start =)
 ❯ ls frontend/src/components/ui          
 alert.tsx  button.tsx  card.tsx  input.tsx  label.tsx
-carlitrosdekalimotxo@fedora ~/workspace/flowsync-ai4devs-202609-seniors-1 (s12/start =)
+
 ❯ grep -c "^  --" frontend/src/index.css
 59
 
+Despues de crear la barra:
 
-    variants: {
-      variant: {
-        default: 'bg-primary text-primary-foreground hover:bg-primary/90',
-        destructive:
-          'bg-destructive text-white hover:bg-destructive/90 focus-visible:ring-destructive/20 dark:bg-destructive/60 dark:focus-visible:ring-destructive/40',
-        outline:
-          'border bg-background shadow-xs hover:bg-accent hover:text-accent-foreground dark:border-input dark:bg-input/30 dark:hover:bg-input/50',
-        secondary:
-          'bg-secondary text-secondary-foreground hover:bg-secondary/80',
-        ghost:
-          'hover:bg-accent hover:text-accent-foreground dark:hover:bg-accent/50',
-        link: 'text-primary underline-offset-4 hover:underline',
-      },
-      size: {
-        default: 'h-9 px-4 py-2 has-[>svg]:px-3',
-        xs: "h-6 gap-1 rounded-md px-2 text-xs has-[>svg]:px-1.5 [&_svg:not([class*='size-'])]:size-3",
-        sm: 'h-8 gap-1.5 rounded-md px-3 has-[>svg]:px-2.5',
-        lg: 'h-10 rounded-md px-6 has-[>svg]:px-4',
-        icon: 'size-9',
-        'icon-xs': "size-6 rounded-md [&_svg:not([class*='size-'])]:size-3",
-        'icon-sm': 'size-8',
-        'icon-lg': 'size-10',
-      },
-    },
-
-
-
-    Solo encontré 1 color, y es una clase de paleta cruda. No hay ningún color en hexadecimal en frontend/src/.
-
-┌─────┬──────────────────────┬──────────────────────────────────────────┬────────────────────────────────────────┐
-│  #  │         Tipo         │                  Dónde                   │                 Valor                  │
-├─────┼──────────────────────┼──────────────────────────────────────────┼────────────────────────────────────────┤
-│ 1   │ Clase de paleta      │ frontend/src/components/ui/button.tsx:14 │ text-white (en la variante             │
-│     │ cruda                │                                          │ destructive)                           │
-└─────┴──────────────────────┴──────────────────────────────────────────┴────────────────────────────────────────┘
-
-Ese text-white está en un componente que genera shadcn/ui, y esos no se editan a mano. Si quieres quitarlo, habría que cambiarlo por un token como text-destructive-foreground en src/index.css y volver a generar el componente con npx shadcn@latest add button.
-
-
-
-carlitrosdekalimotxo@fedora ~/workspace/flowsync-ai4devs-202609-seniors-1 (interfaz-cnb *%)
 ❯ ls frontend/src/components/ui
 alert.tsx  button.tsx  card.tsx  input.tsx  label.tsx  progress.tsx
-carlitrosdekalimotxo@fedora ~/workspace/flowsync-ai4devs-202609-seniors-1 (interfaz-cnb *%)
+
 ❯ grep -c "^  --" frontend/src/index.css
 59
-carlitrosdekalimotxo@fedora ~/workspace/flowsync-ai4devs-202609-seniors-1 (interfaz-cnb *%)
-❯ 
-
-
 
 ¿La pieza nueva ha entrado en src/components/ui/, que es donde vive el catálogo, o se ha quedado fuera? Si, ha entrado aqui, pero no entera, porque parte tambien esta en frontend/src/components/
 
