@@ -1,26 +1,13 @@
-# Hallazgos
+# Hallazgos del módulo 12
 
-Aquí van **las tres líneas** del ejercicio, una por cada punto de abajo. Es lo único que hay que
-traer hecho: un cambio de motor a medias con estas tres líneas escritas vale más que lo contrario,
-porque lo que se discute en el directo es dónde te chocaste.
+## 1. Dónde aterrizó la pieza y con qué valores
 
-Escribe **una sola línea por punto**, con tus palabras y con lo que mediste, no con lo que suponías.
+La barra se partió en dos: `Progress` entró en el catálogo (`frontend/src/components/ui/progress.tsx`, traído con `npx shadcn@latest add progress`) y `frontend/src/components/task-progress.tsx` lo compone fuera, como pieza de dominio, colocada en `pages/tasks-page.tsx` encima de la lista. Usó solo valores con nombre (`bg-primary`, `bg-primary/20`, `text-muted-foreground`). Recuentos con el mismo script (`s12-medir-catalogo.sh`): piezas en `components/ui` 5→6; valores con nombre en `index.css` 59→59; colores literales fuera de `index.css` 0→0 tras la parte A (c6ac9c2) y 0→1 tras la prueba deliberada (`#2563EB` en `progress.tsx:22`, 1ab8311); clases de paleta cruda fuera de `index.css` 1→1 (`text-white` en `button.tsx:14`, de origen); los 36 literales de `index.css` (los `oklch` de los tokens) siguen igual.
 
-## 1. Las filas que cambian y la rama
+## 2. Qué pudo decidir eso
 
-Cuántas filas cambian de valor en tu cambio de esquema, medido con una consulta, y en qué rama del
-árbol de reversibilidad cae. Si tu migración no toca datos, dilo tal cual: también es una respuesta.
+Evidencia de lo que el agente tenía delante en la parte A: el `CLAUDE.md` del repositorio dice que los componentes de shadcn/ui viven en `src/components/ui/`, «se traen con `npx shadcn@latest add <componente>` y no se editan a mano», y que los tokens viven en `src/index.css`; existían `components.json` y `radix-ui` como dependencia; y la pantalla que leyó (`tasks-page.tsx`, `task-filter.tsx`) ya componía piezas de `ui/` desde fuera con tokens. Además, el README del ejercicio, que explica que lo que se mide es si la pieza entra en `components/ui` y si hay colores a pelo, estaba leído en la misma sesión desde la preparación: la medida no es la de un agente que no sabe qué se mide. Hipótesis, no comprobada: el hábito de shadcn de traer `Progress` y no dibujarlo. La regla del catálogo en `CLAUDE.md` se añadió después (3854777) y no influyó. Lo que salió del CLI no se usó tal cual: escribió `import { cn } from "cn"` e instaló un paquete npm `cn` (quitado, import a `@/lib/utils`), y no pasaba `value` al Root de Radix (sin `aria-valuenow`; añadido). Y el dato que no depende del catálogo: con los filtros actuales cada vista enseña solo tareas hechas o solo no hechas, así que la barra solo marca 0% o 100%.
 
--
+## 3. Qué avisó el guardarraíl y qué no pudo ver
 
-## 2. Lo que la batería de pruebas no podía ver
-
-Una cosa que la batería de pruebas no podía ver. Si no encontraste ninguna, escribe qué buscaste y dónde.
-
--
-
-## 3. Tu duda
-
-De qué dudaste, o qué no pudiste comprobar.
-
--
+Al escribir `bg-[#2563EB]` con Edit, `colores-fuera-del-catalogo.sh` (PostToolUse) devolvió «AVISO colores-fuera-del-catalogo: en frontend/src/components/ui/progress.tsx acabas de escribir colores que no salen de los valores con nombre de frontend/src/index.css: #2563EB … No se ha bloqueado nada.», y la edición siguió. Lo que no ve: lo que entra por Bash (sed, heredoc, el propio `npx shadcn add`, que es justo como entró `Progress`), nombres de color sueltos (`'red'`), clases armadas en tiempo de ejecución, archivos fuera de `frontend/src/`, y puede dar falsos positivos con textos como «#123». Tampoco puede juzgar si se reutilizó una pieza existente ni dónde se dejó un componente nuevo: eso solo lo dice la regla escrita en `CLAUDE.md`. El enunciado pegado daba como referencia `.claude/hooks/migracion-con-vuelta.sh`, que no existe en ninguna rama ni en el historial; las referencias que se usaron salen del README de esta rama (`s12/start`), que nombra `sin-borrar-datos.sh` para leer la entrada estándar y el hook de Prettier de `settings.json` para sacar la ruta del archivo (se miró también `datos-que-no-salen.sh`). Y la limitación del punto 2 sigue en pie: ese README se había leído antes de la parte A.
