@@ -7,6 +7,7 @@ import { useAuth } from '@/auth/use-auth'
 import { useAuthForm } from '@/auth/use-auth-form'
 import { TaskItem } from '@/components/task-item'
 import { TaskFilter } from '@/components/task-filter'
+import { TaskProgress } from '@/components/task-progress'
 import { FieldError } from '@/components/field-error'
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
@@ -53,6 +54,46 @@ export function TasksPage() {
   // Tareas con un cambio de estado en vuelo, para no encadenar dos clics
   // sobre la misma fila antes de saber si el primero cuajó.
   const [pendingIds, setPendingIds] = useState<ReadonlySet<number>>(new Set())
+  // El estado de cada tarea del equipo, para la barra de progreso. Va aparte
+  // de `tasks` porque la lista solo trae lo que pide el filtro, y la barra
+  // tiene que medir el total: medir la vista daría siempre 0 % o 100 %.
+  // `null` mientras carga o si no se pudo cargar: entonces no hay barra.
+  const [teamStatuses, setTeamStatuses] = useState<ReadonlyMap<
+    number,
+    TaskStatus
+  > | null>(null)
+
+  /** Cambia el estado de una tarea en el recuento del equipo, si ya existe. */
+  const setTeamStatus = useCallback((id: number, status: TaskStatus) => {
+    setTeamStatuses((current) =>
+      current ? new Map(current).set(id, status) : current,
+    )
+  }, [])
+
+  useEffect(() => {
+    if (!token) return
+
+    let cancelled = false
+
+    // Abiertas (vista por defecto) más hechas son todas: no hay un cuarto
+    // estado. No depende del filtro, así que se pide una vez por sesión.
+    Promise.all([api.listTasks(token), api.listTasks(token, 'done')])
+      .then(([open, done]) => {
+        if (cancelled) return
+        setTeamStatuses(
+          new Map([...open, ...done].map((task) => [task.id, task.status])),
+        )
+      })
+      // La barra es información de apoyo: si falla, no se pinta y la lista
+      // sigue funcionando. Un aviso de error aquí taparía los que importan.
+      .catch(() => {
+        if (!cancelled) setTeamStatuses(null)
+      })
+
+    return () => {
+      cancelled = true
+    }
+  }, [token])
 
   /**
    * El mismo predicado que aplica el servidor. Tenerlo también aquí es lo que
@@ -141,6 +182,7 @@ export function TasksPage() {
       // La API devuelve la lista con las más recientes primero, así que la
       // recién creada entra por arriba. Sin recargar ni volver a pedirla.
       setTasks((current) => [created, ...(current ?? [])])
+      setTeamStatus(created.id, created.status)
       setTitle('')
 
       // Toda tarea nace pendiente, así que con el filtro puesto en otro estado
@@ -168,6 +210,7 @@ export function TasksPage() {
             item.id === task.id ? { ...item, status } : item,
           ) ?? current,
       )
+      setTeamStatus(task.id, status)
       setPendingIds((current) => new Set(current).add(task.id))
       setStatusError(null)
       setNotice(
@@ -185,7 +228,9 @@ export function TasksPage() {
             current?.map((item) => (item.id === updated.id ? updated : item)) ??
             current,
         )
+        setTeamStatus(updated.id, updated.status)
       } catch (error: unknown) {
+        setTeamStatus(task.id, previousStatus)
         setTasks(
           (current) =>
             current?.map((item) =>
@@ -206,7 +251,7 @@ export function TasksPage() {
         })
       }
     },
-    [matchesFilter, pendingIds, token],
+    [matchesFilter, pendingIds, setTeamStatus, token],
   )
 
   // Lo que se pinta no es lo que trajo la API sino lo que sigue cumpliendo el
@@ -217,6 +262,10 @@ export function TasksPage() {
   // afirmarlo con un `as`: lo que viene de la URL no merece ese voto de
   // confianza, y aquí es donde se nota si no lo era.
   const activeStatus = TASK_STATUSES.find((status) => status === statusParam)
+
+  const teamDone = teamStatuses
+    ? [...teamStatuses.values()].filter((status) => status === 'done').length
+    : 0
 
   return (
     <div className="bg-muted/40 min-h-svh">
@@ -277,6 +326,10 @@ export function TasksPage() {
         <div className="mb-6">
           <TaskFilter value={statusParam} onChange={handleFilter} />
         </div>
+
+        {teamStatuses && (
+          <TaskProgress done={teamDone} total={teamStatuses.size} />
+        )}
 
         {(formError || statusError || loadError) && (
           <Alert variant="destructive" className="mb-6">
