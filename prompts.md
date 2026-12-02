@@ -141,3 +141,41 @@ Devuelve el contenido completo de HALLAZGOS.md, el resumen del diff, el último 
 ```
 
 **Qué salió:** HALLAZGOS.md con los tres puntos y revisión del diff desde dd36008. Una corrección al encargo: `migracion-con-vuelta.sh` no existe; los modelos que nombra el enunciado son `sin-borrar-datos.sh` y el hook de Prettier.
+
+## Prompt 6
+
+**Modelo:** Claude Opus 5.5 (`claude-opus-5-5`)
+**Herramienta:** Claude Code (app de escritorio, hilo de proyecto de claude.ai por Remote Control)
+
+```
+Vamos a entregar el módulo 12.
+
+1. En HALLAZGOS.md, aclara que las referencias alternativas para construir el hook proceden del README de esta rama, mientras que el enunciado pegado mencionaba migracion-con-vuelta.sh. Conserva explícitamente la limitación de que habías leído el README antes de la parte A. No modifiques código.
+
+2. Registra este prompt en prompts.md y commitea los cambios de documentación en interfaz-dslo con la identidad local del máster.
+
+3. Verifica antes de publicar:
+- Rama actual: interfaz-dslo.
+- origin pertenece a dsebastianlopezotero-cmd.
+- La autenticación del push y la cuenta que abrirá el PR corresponden a esa cuenta, no a pulgosillo.
+- Consulta en GitHub el repositorio padre real del fork y comprueba que existe su rama s12/start.
+
+El destino esperado según la preparación es:
+LIDR-academy-temp/flowsync-ai4devs-202609-seniors-1
+base: s12/start
+
+Si GitHub confirma ese parentesco y esa rama, úsalo como destino. No cambies al repositorio inaccesible indicado en el enunciado. Si la información no coincide, detente y explica la discrepancia.
+
+4. Haz push de interfaz-dslo a origin, sin force, y abre un PR hacia s12/start del repositorio verificado. Si ya existe un PR para esta rama, utiliza ese.
+
+Título:
+Módulo 12 - DSLO - Barra de progreso y guardarraíl de colores
+
+En la descripción resume la barra, los recuentos antes/después, el aviso no bloqueante comprobado y las validaciones realizadas. Explica que el azul literal final es la prueba deliberada del hook y que la lectura previa del README limita el experimento de la parte A.
+
+No hagas merge.
+
+Devuelve la URL del PR, repositorio y rama de destino, cuenta utilizada y commit final.
+```
+
+**Qué salió:** aclaración en HALLAZGOS.md, verificaciones de rama, fork y cuenta, push sin force y PR hacia `s12/start` de LIDR-academy-temp/flowsync-ai4devs-202609-seniors-1.
