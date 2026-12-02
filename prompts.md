@@ -22,14 +22,66 @@ Borra el ejemplo de abajo cuando escribas el primero.
 
 ## Prompt 1
 
-**Modelo:** Opus 1M xHigh
+**Modelo:** claude-opus-5-5
 **Herramienta:** Claude Code
 
 ```
-Este es el ejemplo. Bórralo.
-
 El prompt va aquí dentro, entero y con sus saltos de línea,
 para que se sepa dónde empieza y dónde acaba.
 ```
 
-**Qué salió:** (opcional, una línea) funcionó a la primera / tuve que insistir / me inventó una ruta que no existe.
+**Qué salió:** Solo encontré 1 color, y es una clase de paleta cruda. No hay ningún color en hexadecimal en frontend/src/.
+
+---
+
+## Prompt 2
+
+**Modelo:** claude-opus-5-5
+**Herramienta:** Claude Code
+
+```
+Monta una nueva pieza en el frontal:  una barra de progreso sobre la pantalla de tareas, encima del listado, que enseñe que parte de las tareas que se estan viendo esta en estado done. No elijas otra pieza
+```
+
+**Qué salió:** La barra está montada encima del listado de /tasks y commiteada en interfaz-cnb (0dce260). Build y lint pasan, pero no la he visto en el navegador.
+
+Qué enseña: «N de M hechas» y el porcentaje, con la barra debajo. No sale con un filtro inválido ni cuando no hay tareas que medir.
+
+---
+
+## Prompt 3
+
+**Modelo:** claude-opus-5-5
+**Herramienta:** Claude Code
+
+```
+Ahora vamos a crear 2 piezas, la primera: Un hook que avise cuando se escriba un color a pelo en frontend/src/. Vive en .claude/hooks/, se registra en .claude/settings.json, y tienes un modelo ya escrito al lado: .claude/hooks/migracion-con-vuelta.sh, que hace exactamente esta forma de trabajo sobre otra cosa. Avisa, no bloquea, y frontend/src/index.css queda fuera, porque es la capa donde el valor literal sí se escribe
+```
+
+**Qué salió:** El hook ya está montado y commiteado en interfaz-cnb (5af048c). Lo probé pasándole a mano entradas como las que recibe y responde bien; con una edición real todavía no ha saltado. 
+
+---
+
+## Prompt 4
+
+**Modelo:** claude-opus-5-5
+**Herramienta:** Claude Code
+
+```
+Ahora montamos la segunda pieza: Una regla en el CLAUDE.md del repositorio que diga de dónde sale una pieza de interfaz nueva. Eso un script no lo puede comprobar, y por eso va escrito donde el agente lo lee en vez de en un guardarraíl.
+```
+
+**Qué salió:** He añadido la regla a CLAUDE.md, en la sección Frontend, como un apartado nuevo: «De dónde sale una pieza de interfaz nueva». Está commiteada en interfaz-cnb (d4f9655).
+
+---
+
+## Prompt 5
+
+**Modelo:** claude-opus-5-5
+**Herramienta:** Claude Code
+
+```
+Ahora cambia el color de tu barra a un color azul escrito a pelo.
+```
+
+**Qué salió:** El hook ha saltado con el edit. Compruebo que compila y que el azul llega al CSS.

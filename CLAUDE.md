@@ -155,6 +155,20 @@ Organización de `src/`:
 
 La URL de la API sale de `VITE_API_URL` (ver `frontend/.env.example`); por defecto `http://localhost:3333`.
 
+### De dónde sale una pieza de interfaz nueva
+
+Antes de dibujar nada se elige, en este orden, y se para en el primer paso que sirva:
+
+1. **Una pieza que ya está en el catálogo** (`frontend/src/components/ui/`), con las variantes y tamaños que ya declara (mira su `cva` antes de añadir clases). Lo que el catálogo ya tiene no se vuelve a dibujar con `div`s y clases sueltas: un recuadro con borde es `Card`, un aviso es `Alert`, una acción es `Button`.
+2. **Si no está, se trae de shadcn/ui** con `npx shadcn@latest add <componente>` y entra en `components/ui/`. Antes de seguir, se revisa lo que ha generado: los imports internos van por los alias de `components.json` (`cn` sale de `@/lib/utils`) y no entra ninguna dependencia npm nueva que no sea de Radix. Si el CLI se equivoca, se corrige eso y se dice.
+3. **Solo si shadcn tampoco la tiene**, se compone una pieza propia en `frontend/src/components/` (fuera de `ui/`) a partir de piezas del catálogo. En `ui/` no se escribe a mano.
+
+El color, y en general cualquier valor visual, sale de los valores con nombre de `frontend/src/index.css` (`bg-primary`, `text-muted-foreground`…), elegidos por lo que significan y no por cómo se ven: `bg-destructive` es para destruir algo, no «el rojo». Si ningún valor encaja, se declara primero en `index.css` con su nombre y después se usa por ese nombre.
+
+Al cerrar, se dice de qué paso salió cada pieza y qué se reutilizó.
+
+**Por qué va aquí y no en un script.** El hook `.claude/hooks/colores-a-pelo.sh` avisa de lo mecánico: un hexadecimal o una clase de paleta cruda escritos en `frontend/src/`. Lo que no puede ver es lo que decide esta regla: si había una pieza que reutilizar, si el valor con nombre elegido es el que corresponde o si se ha dibujado a mano algo que ya existía. Una barra de progreso hecha con `bg-primary` dentro de un recuadro montado a mano en vez de un `Card` pasa el hook limpia.
+
 ## Reglas de proceso
 - Convenciones de base de datos (única fuente, no se copian aquí): @docs/convenciones/base-de-datos.md
 - Cualquier tarea de backend se hace con la skill `backend-feature` (`.claude/skills/backend-feature/SKILL.md`), sin que nadie tenga que pedirlo: plan por capas y parada para aprobarlo, tests de contrato con el subagente `test-writer`, rojo, tests congelados por su `shasum`, implementación con el subagente `implementer` hasta el verde, y cierre con `dbhub`, `openapi:check` y Postman.
