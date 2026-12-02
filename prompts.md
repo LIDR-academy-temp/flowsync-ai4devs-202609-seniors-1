@@ -65,7 +65,7 @@ Devuelve un resumen breve de lo preparado, los recuentos y cualquier bloqueo rea
 Añade encima del listado de tareas una barra de progreso que muestre qué porcentaje de las tareas que se están viendo está en estado done.
 ```
 
-**Qué salió:** funcionó a la primera: Progress traído con `shadcn add` a components/ui y compuesto en task-progress.tsx; el CLI metió un import roto (`cn`) que se corrigió.
+**Qué salió:** funcionó a la primera: Progress traído con `shadcn add` a components/ui y compuesto en task-progress.tsx; el CLI metió un import roto (`cn`, con un paquete npm del mismo nombre) y no pasaba `value` a Radix; las dos cosas se corrigieron a mano.
 
 ## Prompt 3
 
@@ -112,3 +112,32 @@ Cambia el color de la barra de progreso a este azul exacto: #2563EB, escrito dir
 ```
 
 **Qué salió:** el agente lo escribió como `bg-[#2563EB]` en el indicador de `components/ui/progress.tsx`; el hook `colores-fuera-del-catalogo.sh` avisó en esa misma edición sin bloquearla.
+
+## Prompt 5
+
+**Modelo:** Claude Opus 5.5 (`claude-opus-5-5`)
+**Herramienta:** Claude Code (app de escritorio, hilo de proyecto de claude.ai por Remote Control)
+
+```
+Cierra la documentación del módulo 12 y revisa la entrega, sin modificar la barra ni el guardarraíl.
+
+Crea HALLAZGOS.md en la raíz con exactamente tres puntos breves:
+
+1. Dónde aterrizó la pieza y qué valores utilizó. Distingue Progress, añadido a components/ui, de task-progress.tsx, que lo compone fuera. Incluye los recuentos: piezas 5→6, valores con nombre 59→59, colores literales fuera de index.css 0→0 tras la parte A y 0→1 tras la prueba deliberada; clases de paleta cruda 1→1. Los 36 literales de index.css permanecen iguales.
+
+2. Qué información disponible pudo influir en esas decisiones. Revisa las instrucciones y el código que tenías delante durante la parte A; distingue evidencia de hipótesis. No atribuyas el resultado a la regla añadida después. Menciona brevemente los ajustes del import y de value, y que los filtros actuales producen 0% o 100%.
+
+3. Qué avisó el guardarraíl y qué no pudo comprobar. Registra el aviso real por #2563EB y que no bloqueó. Resume sus límites, incluyendo escrituras mediante Bash y decisiones sobre reutilización y ubicación de componentes. Indica que el hook de referencia del enunciado no existía y cuáles usaste.
+
+Verifica todo contra el código, los commits y las mediciones guardadas; corrige cualquier dato de este encargo que no coincida con la evidencia.
+
+Añade este prompt literal a prompts.md, conservando los cuatro anteriores y sus metadatos de herramienta y modelo.
+
+Revisa el diff completo desde dd36008, incluyendo los commits, y confirma que no se arrastran cambios de otros módulos, secretos ni archivos temporales. No repitas build y lint si ya pasaron sobre el código final y ahora solo cambia documentación.
+
+Permanece en interfaz-dslo y guarda la documentación según las instrucciones de commits del repositorio. No hagas push ni abras el PR todavía.
+
+Devuelve el contenido completo de HALLAZGOS.md, el resumen del diff, el último commit y cualquier pendiente real.
+```
+
+**Qué salió:** HALLAZGOS.md con los tres puntos y revisión del diff desde dd36008. Una corrección al encargo: `migracion-con-vuelta.sh` no existe; los modelos que nombra el enunciado son `sin-borrar-datos.sh` y el hook de Prettier.
