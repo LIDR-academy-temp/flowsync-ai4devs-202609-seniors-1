@@ -153,6 +153,15 @@ Organización de `src/`:
 - `routes/` — `app-routes.tsx` más los guards `protected-route.tsx` y `public-only-route.tsx`.
 - `pages/`, `components/` — pantallas y componentes propios.
 
+### De dónde sale una pieza de interfaz nueva
+
+Antes de escribir cualquier elemento de interfaz, en este orden y sin saltarse ninguno:
+
+1. **Mira `src/components/ui/`** (`ls`) y reutiliza lo que haya: `Card` para un contenedor con borde, `Button`, `Alert`, `Input`, `Label`… No repliques con un `div` y utilidades de Tailwind lo que ya hace una pieza del catálogo. Que el código de al lado (una página, por ejemplo) lo dibuje a mano no es precedente.
+2. **Si no hay pieza, tráela de shadcn** con `npx shadcn@latest add <pieza>`; entra en `src/components/ui/`. Al terminar, comprueba que importa `cn` de `@/lib/utils` y que `package.json` no ha ganado un paquete `cn`: el generador ha escrito mal ese import y lo ha instalado de npm.
+3. **Solo si shadcn tampoco la tiene**, escríbela en `src/components/`, compuesta con piezas de `ui/`. Nunca a mano dentro de `ui/`.
+4. **Los colores salen siempre de los valores con nombre de `src/index.css`** (`bg-primary`, `text-muted-foreground`, `bg-destructive`…): ni hexadecimales, ni paleta cruda de Tailwind (`bg-blue-600`), ni `rgb()`/`oklch()`. Si falta un valor, se declara en `index.css`, no se escribe a pelo en el componente. El hook `.claude/hooks/sin-colores-a-pelo.sh` avisa de esto al editar; de los puntos 1 a 3 no avisa nadie, por eso están aquí.
+
 La URL de la API sale de `VITE_API_URL` (ver `frontend/.env.example`); por defecto `http://localhost:3333`.
 
 ## Reglas de proceso

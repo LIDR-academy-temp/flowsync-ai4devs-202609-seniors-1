@@ -1,26 +1,23 @@
 # Hallazgos
 
-Aquí van **las tres líneas** del ejercicio, una por cada punto de abajo. Es lo único que hay que
-traer hecho: un cambio de motor a medias con estas tres líneas escritas vale más que lo contrario,
-porque lo que se discute en el directo es dónde te chocaste.
+Ejercicio s12: pedir una barra de progreso sobre la pantalla de tareas, sin darle pistas al agente, y
+averiguar si la pieza salió del catálogo o se la inventó. Una línea por punto, con lo que medí y no
+con lo que suponía.
 
-Escribe **una sola línea por punto**, con tus palabras y con lo que mediste, no con lo que suponías.
+## 1. Dónde aterrizó la pieza y con qué valores
 
-## 1. Las filas que cambian y la rama
+- **Antes (medido en `interfaz-raul-martin`, sin tocar nada):** el catálogo `frontend/src/components/ui/` tiene **5 piezas** (`alert`, `button`, `card`, `input`, `label`); `frontend/src/index.css` declara **59 valores con nombre** (`grep -c "^  --"`); el botón declara **6 variantes** (`default`, `destructive`, `outline`, `secondary`, `ghost`, `link`) y **8 tamaños** (`default`, `xs`, `sm`, `lg`, `icon`, `icon-xs`, `icon-sm`, `icon-lg`); y hay **0 colores a pelo** en `frontend/src/` fuera de `index.css`: 0 hexadecimales (`#1D4ED8`), 0 clases de paleta cruda (`bg-blue-600`) y 0 literales `rgb()/hsl()/oklch()`.
+- **Después (medido tras una sola pasada):** la barra quedó **en parte dentro y en parte fuera del catálogo**: `components/ui/` pasa de 5 a **6 piezas** (`progress.tsx`, traída con `npx shadcn@latest add progress`) y la composición con el texto («X de Y hechas · Z%») vive fuera, en `components/task-progress.tsx`. Valores con nombre en `index.css`: siguen en **59** (no añadió ninguno) y la barra usa solo tokens (`bg-primary`, `bg-primary/20`, `bg-background`, `text-muted-foreground`). Botón sin tocar: sigue con **6 variantes y 8 tamaños**. Colores a pelo en `frontend/src/` (fuera de `index.css`): **0 antes, 0 después**, es decir 0 hexadecimales, 0 clases de paleta cruda y 0 literales `rgb()/hsl()/oklch()`. No reutilizó ninguna pieza existente del catálogo (ni `Card` para el contenedor, que dibujó con `div` y clases sueltas). Ojo: el generador de shadcn escribió `import { cn } from "cn"` y añadió un paquete npm `cn` a `package.json`; lo corregí a `@/lib/utils` y lo desinstalé (única intervención a mano).
 
-Cuántas filas cambian de valor en tu cambio de esquema, medido con una consulta, y en qué rama del
-árbol de reversibilidad cae. Si tu migración no toca datos, dilo tal cual: también es una respuesta.
+## 2. Qué creo que decidió eso
 
--
+- **Lo observado:** no reutilizó ninguna de las 5 piezas originales del catálogo. El contenedor lo replica a mano con utilidades de Tailwind (`bg-background rounded-lg border p-4`), haciendo lo mismo que `Card` pero sin usarlo, aunque `Card` existe y otras pantallas la importan. Del catálogo solo reutiliza `Progress`, la pieza que él mismo acababa de añadir.
+- **Mi hipótesis (por qué no reutilizó nada):** no miró el catálogo existente porque en el prompt inicial no se lo indiqué; no listó `components/ui/` ni abrió `card.tsx` antes de escribir.
+- **Hipótesis del agente (misma conclusión, otra causa):** copió el proceder de `tasks-page.tsx`, que es donde se coloca la barra y donde no se reutiliza `Card`: sus contenedores son `div` con utilidades (`bg-background rounded-lg border p-10`) y el de la barra es casi la misma cadena de clases. Lo más cercano que tenía delante era ese código, y `CLAUDE.md` explica cómo añadir una pieza al catálogo pero no dice que haya que componer con las que ya hay.
+- **Lo que sí vio y explica lo que salió bien:** `CLAUDE.md` (cargado solo en contexto) dice que `ui/` es de shadcn, que se trae con `npx shadcn@latest add` y que los tokens viven en `index.css`. Por eso `Progress` entró en el catálogo y hay 0 colores a pelo. Mi prompt no daba ninguna de esas pistas, pero el repositorio sí.
+- **Consecuencia para el diseño del ejercicio:** antes de empezar quizá habría que quitar esas partes de `CLAUDE.md` o del README, porque hacen que el catálogo se mire en parte y que salgan 0 colores a pelo; así el "antes" no es el de un agente sin pistas. Del README no puedo afirmar nada: no estaba en el contexto del agente.
 
-## 2. Lo que la batería de pruebas no podía ver
+## 3. Qué avisó el guardarraíl y qué no pudo ver
 
-Una cosa que la batería de pruebas no podía ver. Si no encontraste ninguna, escribe qué buscaste y dónde.
-
--
-
-## 3. Tu duda
-
-De qué dudaste, o qué no pudiste comprobar.
-
--
+- **Lo que avisó:** el hook `.claude/hooks/sin-colores-a-pelo.sh` saltó en el acto al pedir a propósito un azul a pelo (`bg-blue-600` y `bg-blue-600/20`, línea 31 de `task-progress.tsx`) y solo avisó: no bloqueó, la edición se aplicó y `build` y `lint` siguieron en verde. Colores a pelo: de 0 a 2.
+- **Lo que no pudo ver:** (a) que el relleno se forzó con un selector `[&>[data-slot=progress-indicator]]:bg-blue-600`, que se salta el diseño de `Progress` y es peor que haber editado la pieza, porque el hook solo ve el color y no cómo se aplica; (b) que la barra siga sin usar `Card`, porque no es un color; (c) `bg-white`, `text-black` o `color: 'red'`, que no habrían saltado: `bg-white` y `text-black` están fuera a propósito (`button.tsx` de shadcn ya trae `text-white`) y los colores con nombre en estilos en línea no están cubiertos (comprobado). Un script solo caza lo mecánico; la reutilización del catálogo y el modo de aplicar el valor quedan en la regla de `CLAUDE.md`, que es lo único que los cubre.
