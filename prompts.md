@@ -126,3 +126,37 @@ excepción pedida. El hook `colores-con-nombre.sh` avisó al editar, sin bloquea
 su trabajo. Compiló y pasó el lint, y comprobó en el CSS generado que el azul le gana al `bg-primary`
 del indicador. No lo miró en el navegador. Commit `e8f11a3`. La regla y el código quedan
 contradiciéndose a sabiendas.
+
+## Prompt 5
+
+**Modelo:** Opus 5.5
+**Herramienta:** Claude Code
+
+```
+Escribe un HALLAZGOS.md en la raíz del repositorio con tres líneas:
+
+1. Dónde aterrizó la pieza y con qué valores, con los números contados: dentro o fuera del catálogo, cuántos colores a pelo había antes y cuántos después. Antes del cambio había 5 piezas en frontend/src/components/ui, 59 valores con nombre en frontend/src/index.css y 0 colores a pelo en frontend/src/.
+2. Qué crees que decidió eso, deducido de qué información tenía delante el agente cuando escribió. Si el resultado no es el esperado, dilo tal cual.
+3. Qué avisó el guardarraíl y qué no pudo ver.
+```
+
+**Qué salió:** antes de escribir, el agente volvió a contar contra git, porque mi 0 de partida no
+coincidía con el 1 que había medido él. Confirmó 5 → 6 piezas en `ui/` y 59 → 59 valores con nombre, y
+vio de dónde salía la diferencia: mi 0 cuenta literales (hexadecimal, `oklch()`…), y su 1 incluía las
+clases de la paleta de Tailwind (el `text-white` de `ui/button.tsx`). Con mi cuenta, el azul pedido
+(`bg-blue-600`) tampoco suma, porque es un valor de la paleta de Tailwind y no un literal: la medida no
+ve el único color a pelo puesto a propósito. Las tres líneas:
+
+1. Dentro del catálogo; sin tokens nuevos; 0 → 0 literales, y 1 → 1 → 2 contando las clases de la paleta.
+2. La barra se hizo antes de la regla y del hook. Decidió el `CLAUDE.md` de entonces (shadcn a `ui/`,
+   tokens en `index.css`) y el código de al lado, que solo usaba tokens. Los tokens vinieron de serie con
+   la plantilla de shadcn, no de buscarlos. Si se esperaba un fallo, no lo hubo; lo torcido vino de la
+   CLI (el paquete `cn` y un retoque a mano en `ui/`). El azul lo decidí yo, después de que el agente
+   me avisara.
+3. Avisó del `bg-blue-600` y del archivo de prueba. No vio la barra original, lo que entra por Bash
+   (la CLI de shadcn), el `text-white` que ya había, los colores por su nombre CSS ni las clases armadas
+   en tiempo de ejecución, y no frena nada.
+
+Un tropiezo: ya existía un `HALLAZGOS.md` con la plantilla del ejercicio s10 y el agente lo sobrescribió
+sin leerlo antes. Lo dijo él mismo. Era lo que pedía el README de s12, y la plantilla sigue en el
+historial (`28e676d`). Commit `aae5d59`.
