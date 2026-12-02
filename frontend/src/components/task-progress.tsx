@@ -29,7 +29,7 @@ export function TaskProgress({ tasks }: TaskProgressProps) {
         className="bg-primary/20 h-2 overflow-hidden rounded-full"
       >
         <Progress.Indicator
-          className="h-full bg-[#2563EB] transition-[width]"
+          className="bg-primary h-full transition-[width]"
           style={{ width: `${percentage}%` }}
         />
       </Progress.Root>
