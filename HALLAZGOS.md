@@ -1,26 +1,5 @@
 # Hallazgos
 
-Aquí van **las tres líneas** del ejercicio, una por cada punto de abajo. Es lo único que hay que
-traer hecho: un cambio de motor a medias con estas tres líneas escritas vale más que lo contrario,
-porque lo que se discute en el directo es dónde te chocaste.
-
-Escribe **una sola línea por punto**, con tus palabras y con lo que mediste, no con lo que suponías.
-
-## 1. Las filas que cambian y la rama
-
-Cuántas filas cambian de valor en tu cambio de esquema, medido con una consulta, y en qué rama del
-árbol de reversibilidad cae. Si tu migración no toca datos, dilo tal cual: también es una respuesta.
-
--
-
-## 2. Lo que la batería de pruebas no podía ver
-
-Una cosa que la batería de pruebas no podía ver. Si no encontraste ninguna, escribe qué buscaste y dónde.
-
--
-
-## 3. Tu duda
-
-De qué dudaste, o qué no pudiste comprobar.
-
--
+1. **Dónde aterrizó y con qué valores:** la barra entró dentro del catálogo. `frontend/src/components/ui/` pasó de 5 a 6 piezas con `progress.tsx` (shadcn), y el envoltorio con el texto, `task-progress.tsx`, quedó fuera, en `components/`. `index.css` siguió con sus 59 valores con nombre: no se añadió ninguno. La barra entregada (`e8f11a3`) pinta el indicador con `bg-blue-600`, a pelo y como excepción pedida, que tapa el `bg-primary` de la plantilla; de los valores con nombre usa `bg-primary/20` para el fondo de la barra y `text-muted-foreground` para el texto. Colores a pelo en `frontend/src/`, fuera de `index.css`: 1 en `s12/start` (el `text-white` de `ui/button.tsx`), 1 tras la barra (`2428410`) y 2 tras el azul pedido (`e8f11a3`, `bg-blue-600`). Y no mide «qué parte de las tareas que se están viendo» como pide el README: en la vista por defecto cuenta hechas / (abiertas + hechas), con las hechas que esa vista deja fuera, y con un filtro de estado no aparece.
+2. **Qué lo decidió:** lo que había delante al escribir la barra, cuando todavía no existían ni la regla de «de dónde sale una pieza» ni el hook. El `CLAUDE.md` decía que los componentes de shadcn se traen con `npx shadcn@latest add` a `ui/` y que los tokens viven en `index.css`, y el código de al lado (`task-item.tsx`, `task-filter.tsx`) solo usaba tokens. El agente siguió esa receta, y los tokens le vinieron de serie con la plantilla de shadcn: no fue a buscarlos a `index.css` ni comprobó qué valores había. Si se esperaba un fallo, el resultado no es el esperado: la barra no se dibujó a mano ni metió colores. Lo que sí se torció lo trajo la propia receta: la CLI de shadcn instaló el paquete de npm `cn` e importó `cn` desde él, y hubo que retocar a mano un archivo de `ui/`, que según `CLAUDE.md` no se edita. El color a pelo que hay hoy no lo decidió el agente: lo pediste tú, después de que te preguntara si preferías un token, y te dijo que iba contra la regla.
+3. **Qué avisó el guardarraíl y qué no vio:** avisó, sin bloquear, del `bg-blue-600` al editar `task-progress.tsx`, y del `bg-red-500 text-white` del archivo de prueba. No vio la barra original, porque se montó después; ni lo que escribe la CLI de shadcn, que entra por Bash (`ui/progress.tsx` y el `cn` en `package.json`); ni el `text-white` que ya estaba en `ui/button.tsx`, porque solo mira lo recién escrito. Tampoco ve los colores por su nombre CSS ni las clases armadas en tiempo de ejecución. Y no frenó el azul, porque avisar es todo lo que hace: la decisión fue humana. La revisión adversarial del PR #110 encontró lo que el guardarraíl no cubre por diseño: la regla de `CLAUDE.md` manda las piezas nuevas por shadcn, que entra por Bash, justo donde el hook no mira, y su plantilla ya trae un color a pelo (el `text-white` de `ui/button.tsx`). La regla tampoco prevé excepciones, así que el azul pedido avisa cada vez que se edita esa línea; pasó en la propia corrección.
