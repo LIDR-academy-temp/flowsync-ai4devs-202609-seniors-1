@@ -155,6 +155,16 @@ Organización de `src/`:
 
 La URL de la API sale de `VITE_API_URL` (ver `frontend/.env.example`); por defecto `http://localhost:3333`.
 
+### De dónde sale una pieza de interfaz nueva
+
+Se busca en este orden, y se baja al siguiente escalón solo si el anterior no la tiene:
+
+1. **Un componente propio que ya exista** en `src/components/`: si casi encaja, se amplía ese en vez de crear otro parecido.
+2. **Un componente de shadcn/ui**, traído con `npx shadcn@latest add <componente>`. Antes de dar por buena la salida del generador se mira lo que ha dejado: los imports del fichero nuevo y `git diff package.json`. Ya ha pasado que importara `cn` desde un paquete de npm llamado `cn` en vez de `@/lib/utils`, y que lo instalara. Esa clase de rotura es lo único que se corrige a mano en `src/components/ui/`, y el commit lo dice.
+3. **Un componente propio nuevo** en `src/components/`, compuesto con las piezas de `src/components/ui/` y con los tokens del tema. Nunca se escribe HTML con estilos desde cero si hay una primitiva que lo cubre.
+
+Los colores salen siempre de los tokens de `src/index.css` (`bg-primary`, `text-muted-foreground`, `bg-destructive`…): ni hexadecimales, ni `rgb()`/`oklch()` sueltos, ni paleta cruda de Tailwind (`bg-blue-600`, `text-white`), ni valores arbitrarios (`bg-[#…]`). Si ningún token encaja, primero se añade el token en `index.css` (en claro y en oscuro) y después se usa por su nombre. El hook `PostToolUse` `.claude/hooks/colores-a-pelo.sh` avisa, sin bloquear, cuando una edición de `frontend/src/` (salvo `index.css`) trae un color a pelo. El aviso se corrige o se justifica, no se ignora.
+
 ## Reglas de proceso
 - Convenciones de base de datos (única fuente, no se copian aquí): @docs/convenciones/base-de-datos.md
 - Cualquier tarea de backend se hace con la skill `backend-feature` (`.claude/skills/backend-feature/SKILL.md`), sin que nadie tenga que pedirlo: plan por capas y parada para aprobarlo, tests de contrato con el subagente `test-writer`, rojo, tests congelados por su `shasum`, implementación con el subagente `implementer` hasta el verde, y cierre con `dbhub`, `openapi:check` y Postman.
