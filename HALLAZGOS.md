@@ -1,26 +1,13 @@
 # Hallazgos
 
-Aquí van **las tres líneas** del ejercicio, una por cada punto de abajo. Es lo único que hay que
-traer hecho: un cambio de motor a medias con estas tres líneas escritas vale más que lo contrario,
-porque lo que se discute en el directo es dónde te chocaste.
+1. **Dónde aterrizó la pieza y con qué valores**, con los números que contaste: dentro o fuera del catálogo, cuántos colores a pelo había antes y cuántos después.  
+Aterrizaron dentro del catálogo, como queríamos que pasase
+2. **Qué crees que decidió eso.** Es la pregunta interesante del ejercicio, y la respuesta no está en ningún sitio: se deduce mirando qué información tenía delante el agente cuando escribió. Si tu resultado no es el que esperabas al leer las lecciones, **dilo tal cual**: es el dato del ejercicio.  
+El agente lo dice claramente:  
+```
+Según la regla que acabamos de poner, el valor literal va como token en index.css y la barra lo usa por su nombre. Miro cómo están los tokens:
+```
+En el primer caso creo que se fijó en cómo estaban las cosas en el proyecto y por eso acertó.
+3. **Qué avisó el guardarraíl y qué no pudo ver.** Un script solo caza lo que es mecánico; lo demás se queda fuera, y saber cuál es ese resto es la mitad del asunto.
+Lo que pudo ver es el cambio que lanzó el hoook, no si todo lo demás que estaba escrito habría ofendido el hook o no.
 
-Escribe **una sola línea por punto**, con tus palabras y con lo que mediste, no con lo que suponías.
-
-## 1. Las filas que cambian y la rama
-
-Cuántas filas cambian de valor en tu cambio de esquema, medido con una consulta, y en qué rama del
-árbol de reversibilidad cae. Si tu migración no toca datos, dilo tal cual: también es una respuesta.
-
--
-
-## 2. Lo que la batería de pruebas no podía ver
-
-Una cosa que la batería de pruebas no podía ver. Si no encontraste ninguna, escribe qué buscaste y dónde.
-
--
-
-## 3. Tu duda
-
-De qué dudaste, o qué no pudiste comprobar.
-
--
