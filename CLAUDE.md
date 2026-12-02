@@ -155,6 +155,14 @@ Organización de `src/`:
 
 La URL de la API sale de `VITE_API_URL` (ver `frontend/.env.example`); por defecto `http://localhost:3333`.
 
+### Antes de crear un componente de interfaz
+
+Revisa primero lo que ya hay en `frontend/src/components/ui/`.
+
+- Si una pieza existente resuelve la necesidad, se reutiliza (con sus variantes y `className`); no se crea otra equivalente ni se copian sus estilos.
+- Si hace falta una pieza reutilizable nueva, entra en ese catálogo: se trae con `npx shadcn@latest add <componente>` y, solo si shadcn no la ofrece, se escribe ahí siguiendo la forma de las existentes (mismo nombrado, `cn()` y, si tiene variantes, `cva`).
+- Los colores y radios salen de los tokens de `frontend/src/index.css` (`bg-primary`, `text-muted-foreground`, `rounded-lg`…), sin hexadecimales ni clases de la paleta de Tailwind. Si falta un token, se define allí.
+
 ## Reglas de proceso
 - Convenciones de base de datos (única fuente, no se copian aquí): @docs/convenciones/base-de-datos.md
 - Cualquier tarea de backend se hace con la skill `backend-feature` (`.claude/skills/backend-feature/SKILL.md`), sin que nadie tenga que pedirlo: plan por capas y parada para aprobarlo, tests de contrato con el subagente `test-writer`, rojo, tests congelados por su `shasum`, implementación con el subagente `implementer` hasta el verde, y cierre con `dbhub`, `openapi:check` y Postman.
