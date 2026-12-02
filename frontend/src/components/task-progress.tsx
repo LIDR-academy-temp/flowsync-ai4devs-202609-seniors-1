@@ -44,10 +44,10 @@ export function TaskProgress({ done, total }: TaskProgressProps) {
         aria-valuemax={total}
         aria-valuenow={done}
         aria-valuetext={`${summary}, el ${percent} %`}
-        className="bg-primary/20 h-2 overflow-hidden rounded-full"
+        className="bg-progress/20 h-2 overflow-hidden rounded-full"
       >
         <div
-          className="bg-primary h-full transition-[width] duration-300"
+          className="bg-progress h-full transition-[width] duration-300"
           style={{ width: `${(done / total) * 100}%` }}
         />
       </div>
