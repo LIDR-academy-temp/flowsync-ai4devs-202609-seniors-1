@@ -22,7 +22,11 @@ export function TaskProgress({ done, total }: TaskProgressProps) {
         </span>
         <span className="text-muted-foreground tabular-nums">{percent} %</span>
       </div>
-      <Progress value={percent} aria-label="Tareas hechas en esta vista" />
+      <Progress
+        value={percent}
+        aria-label="Tareas hechas en esta vista"
+        className="[&>[data-slot=progress-indicator]]:bg-[#2563EB]"
+      />
     </div>
   )
 }
