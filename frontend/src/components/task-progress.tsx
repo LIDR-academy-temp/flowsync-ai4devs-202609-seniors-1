@@ -22,7 +22,11 @@ export function TaskProgress({ done, total }: TaskProgressProps) {
         <span className="text-muted-foreground">{summary}</span>
         <span className="font-medium tabular-nums">{percent} %</span>
       </div>
+      {/* Azul a pelo, como excepción pedida a la regla de tokens de
+          CLAUDE.md. Se pinta desde aquí, sobre el indicador, para no tocar
+          el diseño de `ui/progress.tsx`, que es del catálogo. */}
       <Progress
+        className="*:data-[slot=progress-indicator]:bg-blue-600"
         value={percent}
         aria-label="Progreso de las tareas"
         aria-valuetext={`${summary} (${percent} %)`}
