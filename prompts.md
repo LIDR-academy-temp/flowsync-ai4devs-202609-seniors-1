@@ -70,3 +70,33 @@ Mide, sin tocar nada, el cambio que añadió la barra de progreso a la pantalla 
    porque `git grep -E` no entiende `\b`. Lo detectó y repitió el conteo con `-P`.
 3. **Reutilizó:** la barra sale del primitivo de `radix-ui`, que ya era dependencia del proyecto. Lo único
    montado a mano es el texto de encima (un `div` y dos `span`), porque en el catálogo no había nada para eso.
+
+## Prompt 3
+
+**Modelo:** Opus 5.5
+**Herramienta:** Claude Code
+
+```
+Monta un guardarraíl con dos piezas:
+
+1. Un hook que avise cuando se escriba un color a pelo en frontend/src/. Vive en .claude/hooks/ y se registra en .claude/settings.json. Tienes dos modelos al lado: .claude/hooks/sin-borrar-datos.sh, que lee desde la entrada estándar lo que el agente va a ejecutar y decide si lo para, y el hook de Prettier de .claude/settings.json, que saca la ruta del archivo que el agente acaba de tocar. Avisa, no bloquea. frontend/src/index.css queda fuera, porque es la capa donde el valor literal sí se escribe.
+
+2. Una regla en el CLAUDE.md del repositorio que diga de dónde sale una pieza de interfaz nueva.
+```
+
+**Qué salió:** las dos piezas, en el commit `c4cc4c9`.
+
+1. **Hook `.claude/hooks/colores-con-nombre.sh`**, registrado como `PostToolUse` (`Write|Edit`) justo
+   después del de Prettier. Avisa de hexadecimales, funciones de color (`rgba()`, `oklch()`…) y clases de
+   la paleta de Tailwind (`bg-red-500`, `text-white`…) en `frontend/src/`, sin `index.css`. No bloquea:
+   devuelve el aviso al agente y a la pantalla. Solo mira lo que se acaba de escribir, no el archivo
+   entero, para no repetir el aviso por lo que ya había. La cabecera dice lo que no ve, como el modelo:
+   colores por su nombre CSS, lo que entra por Bash (`npx shadcn add`) y colores armados en tiempo de
+   ejecución. Al probarlo salieron dos fallos y los corrigió: con dos clases seguidas solo avisaba de la
+   primera, y no veía `oklch()` dentro de corchetes de Tailwind. Sobre todo el `frontend/src` actual solo
+   señala el `text-white` que ya estaba en `ui/button.tsx`. También lo probó en vivo con un archivo
+   temporal: el aviso llegó sin bloquear, y después borró el archivo.
+2. **Regla en `CLAUDE.md`** («Reglas de proceso»): una pieza nueva sale primero del catálogo o de un
+   componente que ya exista; si no, de shadcn, revisando el diff (por el incidente del paquete `cn`);
+   y solo en último caso de un componente propio armado con piezas del catálogo y de `radix-ui`. Los
+   colores, siempre de los tokens de `index.css`. La regla nombra el hook.
