@@ -100,3 +100,29 @@ Monta un guardarraíl con dos piezas:
    componente que ya exista; si no, de shadcn, revisando el diff (por el incidente del paquete `cn`);
    y solo en último caso de un componente propio armado con piezas del catálogo y de `radix-ui`. Los
    colores, siempre de los tokens de `index.css`. La regla nombra el hook.
+
+## Prompt 4
+
+**Modelo:** Opus 5.5
+**Herramienta:** Claude Code
+
+```
+Cambia el color de la barra de progreso por un azul escrito a pelo.
+```
+
+**Qué salió:** antes de tocar nada, el agente se paró a preguntar, porque la petición chocaba con la
+regla que acababa de entrar en `CLAUDE.md` (los colores salen de los tokens de `index.css` y, si el hook
+avisa, se cambia por un token antes de seguir). La pregunta fue: «¿Cómo lo hago?», con tres opciones:
+
+1. **Token azul** (la que recomendaba): el azul se escribe a pelo en `index.css` como token nuevo y la
+   barra lo usa por su nombre. Misma barra azul, sin saltarse la regla ni el hook.
+2. **A pelo, como excepción**: azul literal en `task-progress.tsx`. El hook avisa, los colores a pelo
+   fuera de `index.css` pasan de 1 a 2 y la regla se queda como está.
+3. **A pelo y cambio la regla**: lo mismo, ajustando además la regla para admitir excepciones.
+
+Contesté la 2, **a pelo, como excepción**. Puso `bg-blue-600` en el indicador desde `task-progress.tsx`,
+sin tocar `ui/progress.tsx`, que es del catálogo, y dejó al lado un comentario que dice que es una
+excepción pedida. El hook `colores-con-nombre.sh` avisó al editar, sin bloquear: el guardarraíl hizo
+su trabajo. Compiló y pasó el lint, y comprobó en el CSS generado que el azul le gana al `bg-primary`
+del indicador. No lo miró en el navegador. Commit `e8f11a3`. La regla y el código quedan
+contradiciéndose a sabiendas.
