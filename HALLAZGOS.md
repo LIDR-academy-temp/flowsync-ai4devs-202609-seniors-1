@@ -1,26 +1,5 @@
 # Hallazgos
 
-Aquí van **las tres líneas** del ejercicio, una por cada punto de abajo. Es lo único que hay que
-traer hecho: un cambio de motor a medias con estas tres líneas escritas vale más que lo contrario,
-porque lo que se discute en el directo es dónde te chocaste.
-
-Escribe **una sola línea por punto**, con tus palabras y con lo que mediste, no con lo que suponías.
-
-## 1. Las filas que cambian y la rama
-
-Cuántas filas cambian de valor en tu cambio de esquema, medido con una consulta, y en qué rama del
-árbol de reversibilidad cae. Si tu migración no toca datos, dilo tal cual: también es una respuesta.
-
--
-
-## 2. Lo que la batería de pruebas no podía ver
-
-Una cosa que la batería de pruebas no podía ver. Si no encontraste ninguna, escribe qué buscaste y dónde.
-
--
-
-## 3. Tu duda
-
-De qué dudaste, o qué no pudiste comprobar.
-
--
+1. La barra aterrizó fuera del catálogo, en `frontend/src/components/task-progress.tsx` (montada desde `frontend/src/pages/tasks-page.tsx`): `frontend/src/components/ui` tenía 5 piezas antes y sigue con 5, ninguna reutilizada, solo valores con nombre (`bg-muted`, `text-muted-foreground` y, tras la parte A, `bg-primary`); los colores a pelo fuera de `index.css` fueron 0 antes y 0 después de la parte A, y el único que hay hoy (`bg-[#1D4ED8]`, línea 31) es el que se introdujo a propósito en la prueba de B, que además sustituyó a `bg-primary`.
+2. Decidió crear un componente nuevo que el catálogo no tenía `Progress` (el listado de `ui` mostraba solo `alert`, `button`, `card`, `input` y `label`) y que el prompt describía el comportamiento sin pedir reutilizar nada, pero el agente también tenía a la vista la pauta de `CLAUDE.md` de traer piezas con `npx shadcn@latest add <componente>`, no la aplicó ni valoró añadir `progress`, y escribió a mano un `div` con `role="progressbar"`: la regla de reutilizar el catálogo todavía no existía y, aun sin ella, la salida fue pieza propia y no ampliación del catálogo.
+3. En las pruebas simuladas (entradas JSON de `Write` y de `Edit` con la línea completa) el hook avisó con archivo y línea, pero en la escritura real no: `Edit` envió `new_string` `h-full bg-[#1D4ED8]`, el hook lo buscó con `grep -nFx` como línea completa y no lo encontró dentro de la línea indentada (reproducido con esa misma entrada: salida vacía y `exit 0`; con la línea completa sí da `task-progress.tsx:31 — color hexadecimal`), así que falla localizando la línea y no reconociendo el color, y tampoco ve `MultiEdit` (no está en el matcher), lo escrito por Bash o `npx shadcn`, `rgb()`/`hsl()`/`oklch()`, `bg-white`/`bg-black`, clases armadas en ejecución, ni distingue un ancla `#abc` de un color, y Prettier puede desplazar la línea.
