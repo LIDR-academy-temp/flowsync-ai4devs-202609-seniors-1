@@ -153,6 +153,16 @@ Organización de `src/`:
 - `routes/` — `app-routes.tsx` más los guards `protected-route.tsx` y `public-only-route.tsx`.
 - `pages/`, `components/` — pantallas y componentes propios.
 
+### De dónde sale una pieza de interfaz nueva
+
+Antes de dibujar nada, se busca en este orden y se usa la primera que sirva:
+
+1. **Lo que ya hay en el proyecto**: `src/components/` (propios) y `src/components/ui/` (shadcn ya traídos).
+2. **El catálogo de shadcn/ui**: si el elemento existe allí (barra de progreso, diálogo, select, tabs, badge…), se trae con `npx shadcn@latest add <componente>` y se usa tal cual, sin editarlo.
+3. **Un componente propio en `src/components/`**, solo si ni lo uno ni lo otro sirve, y compuesto con piezas de `ui/` y utilidades de Tailwind.
+
+No se dibuja a mano con `<div>` lo que shadcn ya da hecho: se pierde la accesibilidad que trae resuelta (Radix) y la pantalla deja de parecerse al resto. Los colores salen siempre de los tokens de `src/index.css` (`bg-primary`, `text-muted-foreground`…), nunca a pelo: ni hexadecimales, ni la paleta cruda (`bg-blue-600`), ni `rgb()`. Si falta un token, se define en `index.css`, que es el único sitio donde se escribe el valor literal. El hook `PostToolUse` `.claude/hooks/colores-a-pelo.sh` avisa (no bloquea) cuando un fichero de `src/` queda con un color literal.
+
 La URL de la API sale de `VITE_API_URL` (ver `frontend/.env.example`); por defecto `http://localhost:3333`.
 
 ## Reglas de proceso
