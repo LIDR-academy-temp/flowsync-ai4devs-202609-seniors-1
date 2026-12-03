@@ -7,6 +7,7 @@ import { useAuth } from '@/auth/use-auth'
 import { useAuthForm } from '@/auth/use-auth-form'
 import { TaskItem } from '@/components/task-item'
 import { TaskFilter } from '@/components/task-filter'
+import { TaskProgress } from '@/components/task-progress'
 import { FieldError } from '@/components/field-error'
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
@@ -53,6 +54,19 @@ export function TasksPage() {
   // Tareas con un cambio de estado en vuelo, para no encadenar dos clics
   // sobre la misma fila antes de saber si el primero cuajó.
   const [pendingIds, setPendingIds] = useState<ReadonlySet<number>>(new Set())
+  // El estado de TODAS las tareas del equipo, para la barra de progreso. Va
+  // aparte de `tasks` porque la lista está acotada por el filtro y nunca mezcla
+  // hechas con abiertas. `null` mientras carga o si no se ha podido cargar.
+  const [teamStatuses, setTeamStatuses] = useState<ReadonlyMap<
+    number,
+    TaskStatus
+  > | null>(null)
+
+  const setTeamStatus = useCallback((id: number, status: TaskStatus) => {
+    setTeamStatuses((current) =>
+      current ? new Map(current).set(id, status) : current,
+    )
+  }, [])
 
   /**
    * El mismo predicado que aplica el servidor. Tenerlo también aquí es lo que
@@ -117,6 +131,30 @@ export function TasksPage() {
     }
   }, [token, statusParam])
 
+  // No depende del filtro: la barra habla del equipo, no de la vista.
+  useEffect(() => {
+    if (!token) return
+
+    let cancelled = false
+
+    Promise.all([api.listTasks(token), api.listTasks(token, 'done')])
+      .then(([open, done]) => {
+        if (cancelled) return
+        setTeamStatuses(
+          new Map([...open, ...done].map((task) => [task.id, task.status])),
+        )
+      })
+      // Sin barra antes que con una barra que miente; la lista ya avisa si
+      // el backend no responde.
+      .catch(() => {
+        if (!cancelled) setTeamStatuses(null)
+      })
+
+    return () => {
+      cancelled = true
+    }
+  }, [token])
+
   const handleFilter = (status: TaskStatus | null) => {
     // Quitar el filtro es borrar el parámetro, no poner uno que diga «todas»:
     // la vista por defecto es la ausencia de filtro, no un filtro más.
@@ -141,6 +179,7 @@ export function TasksPage() {
       // La API devuelve la lista con las más recientes primero, así que la
       // recién creada entra por arriba. Sin recargar ni volver a pedirla.
       setTasks((current) => [created, ...(current ?? [])])
+      setTeamStatus(created.id, created.status)
       setTitle('')
 
       // Toda tarea nace pendiente, así que con el filtro puesto en otro estado
@@ -169,6 +208,7 @@ export function TasksPage() {
           ) ?? current,
       )
       setPendingIds((current) => new Set(current).add(task.id))
+      setTeamStatus(task.id, status)
       setStatusError(null)
       setNotice(
         // Si el cambio la saca de la vista actual, desaparecer no puede
@@ -192,6 +232,7 @@ export function TasksPage() {
               item.id === task.id ? { ...item, status: previousStatus } : item,
             ) ?? current,
         )
+        setTeamStatus(task.id, previousStatus)
         setNotice(null)
         setStatusError(
           `No se ha podido cambiar el estado. ${
@@ -206,7 +247,7 @@ export function TasksPage() {
         })
       }
     },
-    [matchesFilter, pendingIds, token],
+    [matchesFilter, pendingIds, setTeamStatus, token],
   )
 
   // Lo que se pinta no es lo que trajo la API sino lo que sigue cumpliendo el
@@ -292,6 +333,16 @@ export function TasksPage() {
             <InfoIcon />
             <AlertDescription>{notice}</AlertDescription>
           </Alert>
+        )}
+
+        {teamStatuses && (
+          <TaskProgress
+            done={
+              [...teamStatuses.values()].filter((status) => status === 'done')
+                .length
+            }
+            total={teamStatuses.size}
+          />
         )}
 
         {visibleTasks === undefined ? (
