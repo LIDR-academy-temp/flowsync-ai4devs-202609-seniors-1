@@ -12,6 +12,7 @@ import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
+import { Progress } from '@/components/ui/progress'
 import {
   DEFAULT_LIST_STATUSES,
   TASK_STATUSES,
@@ -53,6 +54,35 @@ export function TasksPage() {
   // Tareas con un cambio de estado en vuelo, para no encadenar dos clics
   // sobre la misma fila antes de saber si el primero cuajó.
   const [pendingIds, setPendingIds] = useState<ReadonlySet<number>>(new Set())
+  // Avance del equipo: hechas sobre el total, sea cual sea el filtro. Va con
+  // sus propias consultas porque la lista visible deja fuera lo hecho.
+  const [progress, setProgress] = useState<{
+    done: number
+    total: number
+  } | null>(null)
+  const [progressKey, setProgressKey] = useState(0)
+  const refreshProgress = useCallback(
+    () => setProgressKey((key) => key + 1),
+    [],
+  )
+
+  useEffect(() => {
+    if (!token) return
+    let cancelled = false
+
+    Promise.all([api.listTasks(token), api.listTasks(token, 'done')])
+      .then(([open, done]) => {
+        if (!cancelled)
+          setProgress({ done: done.length, total: open.length + done.length })
+      })
+      .catch(() => {
+        if (!cancelled) setProgress(null)
+      })
+
+    return () => {
+      cancelled = true
+    }
+  }, [token, progressKey])
 
   /**
    * El mismo predicado que aplica el servidor. Tenerlo también aquí es lo que
@@ -142,6 +172,7 @@ export function TasksPage() {
       // recién creada entra por arriba. Sin recargar ni volver a pedirla.
       setTasks((current) => [created, ...(current ?? [])])
       setTitle('')
+      refreshProgress()
 
       // Toda tarea nace pendiente, así que con el filtro puesto en otro estado
       // el formulario parecería no hacer nada. Se dice dónde ha ido a parar.
@@ -185,6 +216,7 @@ export function TasksPage() {
             current?.map((item) => (item.id === updated.id ? updated : item)) ??
             current,
         )
+        refreshProgress()
       } catch (error: unknown) {
         setTasks(
           (current) =>
@@ -206,7 +238,7 @@ export function TasksPage() {
         })
       }
     },
-    [matchesFilter, pendingIds, token],
+    [matchesFilter, pendingIds, refreshProgress, token],
   )
 
   // Lo que se pinta no es lo que trajo la API sino lo que sigue cumpliendo el
@@ -249,6 +281,23 @@ export function TasksPage() {
             estado.
           </p>
         </div>
+
+        {progress && progress.total > 0 && (
+          <div className="mb-6 grid gap-2">
+            <div className="flex justify-between text-sm">
+              <span id="team-progress-label" className="font-medium">
+                Avance del equipo
+              </span>
+              <span className="text-muted-foreground">
+                {progress.done} de {progress.total} hechas
+              </span>
+            </div>
+            <Progress
+              value={Math.round((progress.done / progress.total) * 100)}
+              aria-labelledby="team-progress-label"
+            />
+          </div>
+        )}
 
         <form onSubmit={handleCreate} className="mb-4 grid gap-2" noValidate>
           <Label htmlFor="title" className="sr-only">
