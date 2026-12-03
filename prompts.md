@@ -168,8 +168,8 @@ Haz una sola pasada, no retoques la implementación y no uses `git status` para 
 
 ## Prompt 9
 
-**Modelo:** Sonnet (según la configuración de `adversarial-reviewer`)
-**Herramienta:** Claude Code, agente `adversarial-reviewer` · **Tiempo:** 1 min 05 s de redacción (agente no ejecutado)
+**Modelo:** Codex (subagente delegado; Prompt 9 preparado para Sonnet)
+**Herramienta:** Codex, agente `adversarial_review` · **Tiempo:** 8 min 27 s (16:38:21–16:46:48 UTC; revisión y documentación)
 
 ```
 ### Encargo
@@ -193,4 +193,4 @@ Haz una revisión de solo lectura: no edites, formatees ni arregles nada. No sua
 Devuelve solo hallazgos priorizados como crítico, alto o medio, cada uno con evidencia concreta (archivo y línea), el requisito afectado y el escenario que lo demuestra. Si no encuentras ninguno, sigue buscando y explica qué verificaste.
 ```
 
-**Qué salió:** Guardé un prompt para revisar adversarialmente el ejercicio completo; todavía no se lo he pasado al agente.
+**Qué salió:** La revisión produjo un hallazgo alto y cuatro medios, guardados en `adversarial-reviewer.md`.
