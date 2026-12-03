@@ -156,6 +156,7 @@ Organización de `src/`:
 La URL de la API sale de `VITE_API_URL` (ver `frontend/.env.example`); por defecto `http://localhost:3333`.
 
 ## Reglas de proceso
+- Una pieza de interfaz nueva reutiliza el catálogo de `frontend/src/components/ui`; si falta una pieza, se propone ampliar ese catálogo (`npx shadcn@latest add <componente>`) en vez de crearla aparte. Sin colores a pelo (hexadecimales ni paleta cruda de Tailwind): se usan los tokens de `src/index.css`. El hook `.claude/hooks/colores-a-pelo.sh` avisa, sin bloquear, cuando una escritura en `frontend/src` los introduce.
 - Convenciones de base de datos (única fuente, no se copian aquí): @docs/convenciones/base-de-datos.md
 - Cualquier tarea de backend se hace con la skill `backend-feature` (`.claude/skills/backend-feature/SKILL.md`), sin que nadie tenga que pedirlo: plan por capas y parada para aprobarlo, tests de contrato con el subagente `test-writer`, rojo, tests congelados por su `shasum`, implementación con el subagente `implementer` hasta el verde, y cierre con `dbhub`, `openapi:check` y Postman.
 - La rama es por unidad de trabajo, no por petición. Antes de tocar código, mira en qué rama estás: si ya es una rama de trabajo —cualquiera que no sea `main` ni una `sN/*`—, sigue en ella en vez de crear otra. Solo desde `main` o desde una `sN/*` se crea una nueva (`git checkout -b feat/<slug>`). Nunca commitear directo en `main` ni en una `sN/*`.
