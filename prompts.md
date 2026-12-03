@@ -76,7 +76,7 @@ Ahora monta las dos piezas siguientes:
 - Una regla en el CLAUDE.md del repositorio que diga de dónde sale una pieza de interfaz nueva. Eso un script no lo puede comprobar, y por eso va escrito donde el agente lo lee en vez de en un guardarraíl.
 ```
 
-**Qué salió:** (opcional, una línea) funcionó a la primera / tuve que insistir / me inventó una ruta que no existe.
+**Qué salió:** Ha indicado que no estaba el hook de orígen, pero se ha basado en otro y lo he revisado y parece bien creado
 
 ```
 He creado el hook y la regla del `CLAUDE.md`. Probé el hook con cinco entradas simuladas, pero no en una sesión real. No he hecho commit.
@@ -232,4 +232,110 @@ No, avisa justo después de editar, no al hacer el commit. Y en el último cambi
 
 No he cambiado nada. ¿Quieres que añada el aviso en el commit?
 ```
+
+
+---
+
+## Prompt 9
+
+**Modelo:** Sonnet 5.5 Medium
+**Herramienta:** Claude Code
+
+```
+puedes revisar mi propuesta en base a la siguiente revisión?
+  Revisión M12 · Pendiente de evaluar
+  ¡Gracias por la entrega y por contar tu proceso con tanta claridad! Todavía no puedo evaluarla porque el código no está en la rama interfaz-mtg.
+
+  Qué falta
+  frontend/src/components/ui/progress.tsx y la barra montada en la pantalla de tareas. En tus prompts aparecen como creados pero "sin commitear".
+  El hook (lo nombras color-a-pelo.sh) en .claude/hooks/ y su registro en .claude/settings.json.
+  La regla en CLAUDE.md.
+  Cómo completarlo
+  Comprueba con git status que esos archivos siguen en tu copia local.
+  Haz commit y push a interfaz-mtg; el PR se actualizará solo.
+  Cuando esté, vuelve a contrastar HALLAZGOS.md con el código final: en el punto 1 conviene incluir las cifras antes/después (piezas 5→?, valores con nombre y colores a pelo).
+  Un detalle positivo: ya tienes bien identificado que el hook no avisa de lo que hace el agente por Bash. Cuéntalo en el punto 3 con el ejemplo real.
+  Cuando lo subas, lo reviso con calma.
+  ```
+
+**Qué salió:** Funcionó tal y como esperaba
+
+````
+Tu revisor tiene razón en todo. Además he encontrado un error en `HALLAZGOS.md` que el revisor todavía no ha visto, porque no tenía el código.
+
+## 1. El código está en local y sin commitear (confirmado)
+
+`git status` en `interfaz-mtg`:
+- **Sin seguimiento en git:** `.claude/hooks/color-a-pelo.sh` y `frontend/src/components/ui/progress.tsx`
+- **Modificados:** `.claude/settings.json` (registra el hook) y `CLAUDE.md` (la regla)
+
+Los cuatro están bien y completos. Solo falta hacer commit y push.
+
+## 2. Falta montar la barra en la pantalla de tareas
+
+`Progress` no se importa en ninguna página. En el prompt 1 el agente te ofreció ponerla en `task-filter.tsx` (tareas hechas sobre el total) y no se llegó a hacer. El revisor la pide montada en la pantalla de tareas, así que hay que conectarla a `tasks-page.tsx` o a `task-filter.tsx`.
+
+## 3. El punto 1 de `HALLAZGOS.md` ya no coincide con el código
+
+Dice "antes no había ningún color a pelo, ahora tampoco", pero eso era cierto antes del prompt 7. El código actual tiene:
+
+```
+progress.tsx:14  bg-[#1D4ED8]/20
+progress.tsx:21  bg-[#1D4ED8]
+```
+
+Las cifras que te pide el revisor, contadas sobre `frontend/src/` sin `index.css`:
+
+|                               | Antes (HEAD)                                                      | Ahora                                                         |
+| ----------------------------- | ----------------------------------------------------------------- | ------------------------------------------------------------- |
+| Piezas en `components/ui/`    | 5                                                                 | 6 (dentro del catálogo)                                       |
+| Colores a pelo                | 1 (`text-white` en `button.tsx`, viene de la plantilla de shadcn) | 3 (ese más los dos `#1D4ED8`)                                 |
+| Tokens con nombre en la barra | —                                                                 | 0 (antes del prompt 7 eran 2: `bg-primary` y `bg-primary/20`) |
+
+También hay que corregir la ruta: no es `frontend/src/ui`, es `frontend/src/components/ui/`.
+
+## 4. El punto 3 necesita el ejemplo real
+
+Ya lo tienes en los prompts 7 y 8. El agente puso `#1D4ED8` con `sed` desde Bash, no con `Edit`. El hook solo escucha `PostToolUse` sobre `Write|Edit`, así que no saltó, y el agente llegó a decir que "debería avisar" sin comprobarlo.
+
+He comprobado que, si el mismo texto pasa por `Edit`, el hook sí avisa: simulé la entrada con `bg-[#1D4ED8]` y devuelve el aviso. El patrón detecta el color; lo que falla es el camino por el que entró. Contarlo así hace el punto mucho más concreto.
+
+## 5. Un detalle menor en `prompts.md`
+
+En el prompt 3, el campo "Qué salió" todavía tiene el texto de ejemplo de la plantilla ("funcionó a la primera / tuve que insistir…").
+
+## Siguiente paso
+
+Puedo hacer yo el commit y el push de los cuatro ficheros y montar la barra en la pantalla de tareas. Los textos de `HALLAZGOS.md` te recomiendo escribirlos tú, porque se evalúan con tus palabras. Antes de montar la barra necesito que me digas una cosa: ¿la dejo con `#1D4ED8`, como pide el enunciado, o la vuelvo a pasar a token?
+````
+
+
+
+---
+
+## Prompt 10
+
+**Modelo:** Sonnet 5.5 Medium
+**Herramienta:** Claude Code
+
+```
+sí, déjala con #1D4ED8, móntala y haz commit y push
+```
+
+**Qué salió:** Me ha montado la progress porque es lo que se pedía, aunque no se ha montado en el momento esperado, se ha hecho después de la revisión.
+
+```
+La barra ya está en la pantalla de tareas y todo está commiteado y subido a `interfaz-mtg` (commit `43b2c05`). El PR se actualizará solo. `npm run build` y `npm run lint` pasan, pero no he abierto la pantalla en el navegador.
+
+**El commit lleva:**
+- `progress.tsx` con el azul fijo `bg-[#1D4ED8]`, como pide el enunciado.
+- La barra montada en `tasks-page.tsx`, bajo el título, con el texto "Avance del equipo · X de Y hechas". Muestra las tareas hechas sobre el total con cualquier filtro, y se recalcula al crear una tarea o al cambiar un estado. Tiene sus propias consultas a la API porque la lista visible deja fuera las hechas.
+- El hook `color-a-pelo.sh` y su registro en `.claude/settings.json`.
+- La regla en `CLAUDE.md`.
+
+**Te falta a ti `HALLAZGOS.md`**, que se evalúa con tus palabras:
+- **Punto 1:** corrige la ruta a `frontend/src/components/ui/` y pon las cifras. Las piezas del catálogo pasan de 5 a 6. Los colores a pelo pasan de 1 a 3: el `text-white` que ya traía `button.tsx` más los dos `#1D4ED8`. Los valores con nombre en la barra pasan de 2 (`bg-primary` y `bg-primary/20`) a 0.
+- **Punto 3:** cuenta el ejemplo real de los prompts 7 y 8. El agente metió el `#1D4ED8` con `sed` desde Bash, y el hook, que solo escucha `Write|Edit`, no lo vio. En este turno ha vuelto a pasar lo mismo: he montado la barra con un script de Python desde Bash, así que el hook tampoco se ejecutó. Aquí no había ningún color que cazar, pero el ejemplo sirve igual.
+```
+
 
