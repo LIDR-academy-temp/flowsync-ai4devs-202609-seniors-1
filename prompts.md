@@ -165,3 +165,32 @@ Haz una sola pasada, no retoques la implementación y no uses `git status` para 
 ```
 
 **Qué salió:** Redactó y guardó un prompt estructurado para escribir las tres líneas de hallazgos.
+
+## Prompt 9
+
+**Modelo:** Sonnet (según la configuración de `adversarial-reviewer`)
+**Herramienta:** Claude Code, agente `adversarial-reviewer` · **Tiempo:** 1 min 05 s de redacción (agente no ejecutado)
+
+```
+### Encargo
+
+Revisa el ejercicio completo con mirada adversarial: intenta encontrar motivos concretos por los que no debería darse por bueno.
+
+### Qué revisar
+
+- Contrasta la tarea con el README y las instrucciones del repositorio; consulta las especificaciones de OpenSpec si las hay.
+- Revisa la barra y su integración, el hook y su registro, la regla de componentes nuevos, `HALLAZGOS.md` y `prompts.md`.
+- Comprueba si el prompt literal de la Parte A está registrado, si las mediciones y conclusiones de hallazgos se sostienen, y si los prompts distinguen lo ejecutado de los borradores.
+- Busca fallos de comportamiento, casos límite, falsas alarmas o colores que se escapen del hook, conflictos entre la configuración y las reglas escritas, y cualquier requisito de entrega que falte.
+- Si una comprobación requiere Git, ejecutar código o acceder a un servicio y no puedes hacerla, indícala como no verificada en vez de asumir el resultado.
+
+### Límites
+
+Haz una revisión de solo lectura: no edites, formatees ni arregles nada. No suavices un hallazgo para hacer que el ejercicio parezca completo.
+
+### Qué necesito de vuelta
+
+Devuelve solo hallazgos priorizados como crítico, alto o medio, cada uno con evidencia concreta (archivo y línea), el requisito afectado y el escenario que lo demuestra. Si no encuentras ninguno, sigue buscando y explica qué verificaste.
+```
+
+**Qué salió:** Guardé un prompt para revisar adversarialmente el ejercicio completo; todavía no se lo he pasado al agente.
