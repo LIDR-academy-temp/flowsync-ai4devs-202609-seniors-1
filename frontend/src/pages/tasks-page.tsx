@@ -7,6 +7,7 @@ import { useAuth } from '@/auth/use-auth'
 import { useAuthForm } from '@/auth/use-auth-form'
 import { TaskItem } from '@/components/task-item'
 import { TaskFilter } from '@/components/task-filter'
+import { TaskProgress } from '@/components/task-progress'
 import { FieldError } from '@/components/field-error'
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
@@ -42,9 +43,15 @@ export function TasksPage() {
   // El filtro pedido no existe. Va aparte de `loadError` a propósito: son dos
   // finales distintos y compartirlos es justo lo que hay que evitar.
   const [invalidFilter, setInvalidFilter] = useState<string | null>(null)
-  // Cuántas tareas hechas hay, para distinguir «el espacio está vacío» de
-  // «no queda nada abierto». Solo se resuelve cuando hace falta.
-  const [doneCount, setDoneCount] = useState<number | null>(null)
+  // Las tareas que el servidor ya tenía como hechas al cargar la vista por
+  // defecto, que las deja fuera. Sirven para la barra de avance y para
+  // distinguir «el espacio está vacío» de «no queda nada abierto». Se guardan
+  // los ids y no un recuento: así una tarea que marco como hecha mientras la
+  // consulta vuela no se cuenta dos veces. `'error'` es que no se pudieron
+  // traer, y entonces no se enseña un avance inventado.
+  const [doneIds, setDoneIds] = useState<ReadonlySet<number> | 'error' | null>(
+    null,
+  )
   const [title, setTitle] = useState('')
   const [statusError, setStatusError] = useState<string | null>(null)
   // Lo que una acción mía se ha llevado fuera de la vista actual. No es un
@@ -75,24 +82,28 @@ export function TasksPage() {
     setTasks(null)
     setLoadError(null)
     setInvalidFilter(null)
-    setDoneCount(null)
+    setDoneIds(null)
     setNotice(null)
     setStatusError(null)
 
+    // Con un filtro puesto no hay barra de avance (solo podría marcar 0 % o
+    // 100 %), así que las hechas solo se piden en la vista por defecto, que es
+    // la que las deja fuera. Va en paralelo con la lista para no retrasarla.
+    if (!statusParam) {
+      api
+        .listTasks(token, 'done')
+        .then((done) => {
+          if (!cancelled) setDoneIds(new Set(done.map((task) => task.id)))
+        })
+        .catch(() => {
+          if (!cancelled) setDoneIds('error')
+        })
+    }
+
     api
       .listTasks(token, statusParam ?? undefined)
-      .then(async (loaded) => {
-        if (cancelled) return
-        setTasks(loaded)
-
-        // Una vista por defecto vacía puede significar dos cosas muy
-        // distintas: que no hay nada, o que ya está todo hecho. Decir la
-        // primera cuando la verdad es la segunda le cuenta al equipo que no ha
-        // hecho nada. Una segunda consulta, y solo en este caso, lo resuelve.
-        if (statusParam || loaded.length > 0) return
-
-        const done = await api.listTasks(token, 'done').catch(() => [])
-        if (!cancelled) setDoneCount(done.length)
+      .then((loaded) => {
+        if (!cancelled) setTasks(loaded)
       })
       .catch((error: unknown) => {
         if (cancelled) return
@@ -213,6 +224,22 @@ export function TasksPage() {
   // filtro: de aquí sale que marcar algo como hecho lo saque de la vista.
   const visibleTasks = tasks?.filter((task) => matchesFilter(task.status))
 
+  // Lo hecho en la vista por defecto: lo que el servidor ya tenía como hecho
+  // más lo que he marcado yo desde que cargó, que sigue en `tasks` aunque ya no
+  // se pinte. Así la barra sube al marcar y dice lo mismo al recargar.
+  const doneCount =
+    tasks && doneIds instanceof Set
+      ? doneIds.size +
+        tasks.filter((task) => task.status === 'done' && !doneIds.has(task.id))
+          .length
+      : null
+  const progressTotal =
+    doneCount === null || !visibleTasks
+      ? 0
+      : doneCount + visibleTasks.length
+  const showProgress =
+    !statusParam && !loadError && doneCount !== null && progressTotal > 0
+
   // El estado pedido, si de verdad es uno de los tres. Se busca en vez de
   // afirmarlo con un `as`: lo que viene de la URL no merece ese voto de
   // confianza, y aquí es donde se nota si no lo era.
@@ -294,6 +321,10 @@ export function TasksPage() {
           </Alert>
         )}
 
+        {showProgress && doneCount !== null && (
+          <TaskProgress done={doneCount} total={progressTotal} />
+        )}
+
         {visibleTasks === undefined ? (
           <div
             className="text-muted-foreground flex justify-center p-10"
@@ -346,7 +377,7 @@ export function TasksPage() {
               filtro o vuelve a la vista por defecto.
             </p>
           </div>
-        ) : doneCount === null ? (
+        ) : doneIds === null ? (
           <div
             className="text-muted-foreground flex justify-center p-10"
             role="status"
@@ -355,7 +386,7 @@ export function TasksPage() {
             <Loader2Icon className="size-6 animate-spin" />
             <span className="sr-only">Comprobando si hay tareas hechas…</span>
           </div>
-        ) : doneCount > 0 ? (
+        ) : doneCount !== null && doneCount > 0 ? (
           // Tercer final: no queda nada abierto, pero el equipo sí ha hecho
           // cosas. Decir aquí «todavía no hay nada» sería contarle al equipo
           // que no ha hecho nada.

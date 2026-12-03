@@ -155,6 +155,19 @@ Organización de `src/`:
 
 La URL de la API sale de `VITE_API_URL` (ver `frontend/.env.example`); por defecto `http://localhost:3333`.
 
+### De dónde sale una pieza de interfaz nueva
+
+Antes de escribir a mano un control, un aviso o cualquier pieza visual, se busca por este orden y se usa lo primero que encaje:
+
+1. **Lo que ya hay en `src/components/ui/`** (los primitivos de shadcn ya instalados) y **en `src/components/`** (los componentes propios). Si algo existente hace casi lo mismo, se reutiliza o se amplía; no se crea un segundo.
+2. **El catálogo de shadcn/ui** (https://ui.shadcn.com/docs/components). Si el primitivo existe (barra de progreso, diálogo, select, tooltip, badge…), se instala con `npx shadcn@latest add <componente>` desde `frontend/` y se usa tal cual. El fichero generado en `ui/` no se toca; si hace falta otro aspecto, se pasa `className` o se envuelve en un componente propio.
+3. **Solo si no hay nada**, se escribe. Y entonces:
+   - Va en `src/components/<nombre-en-kebab>.tsx`, **nunca** en `src/components/ui/` (esa carpeta es solo lo que genera shadcn: lo que se meta ahí a mano se confunde con código generado y lo pisa el siguiente `add`).
+   - Si solo lo usa una pantalla y es pequeño, puede quedarse dentro del fichero de `src/pages/`; se saca a `components/` en cuanto lo necesite una segunda pantalla.
+   - Se construye con los tokens de `src/index.css` (`bg-primary`, `bg-muted`, `text-muted-foreground`…), no con colores sueltos, y con la semántica accesible del control que imita (`role`, `aria-*`), que es justo lo que shadcn habría traído hecho.
+
+**Por qué.** La barra de avance de tareas (`components/task-progress.tsx`) se escribió a mano con un `role="progressbar"` propio cuando shadcn ya tiene `progress`: se duplicó trabajo y se tuvo que rehacer la accesibilidad que el primitivo trae resuelta.
+
 ## Reglas de proceso
 - Convenciones de base de datos (única fuente, no se copian aquí): @docs/convenciones/base-de-datos.md
 - Cualquier tarea de backend se hace con la skill `backend-feature` (`.claude/skills/backend-feature/SKILL.md`), sin que nadie tenga que pedirlo: plan por capas y parada para aprobarlo, tests de contrato con el subagente `test-writer`, rojo, tests congelados por su `shasum`, implementación con el subagente `implementer` hasta el verde, y cierre con `dbhub`, `openapi:check` y Postman.
