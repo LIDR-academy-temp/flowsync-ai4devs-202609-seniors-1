@@ -1,26 +1,8 @@
-# Hallazgos
 
-Aquí van **las tres líneas** del ejercicio, una por cada punto de abajo. Es lo único que hay que
-traer hecho: un cambio de motor a medias con estas tres líneas escritas vale más que lo contrario,
-porque lo que se discute en el directo es dónde te chocaste.
+# Hallazgos — Sesión 12 (interfaz-DS)
 
-Escribe **una sola línea por punto**, con tus palabras y con lo que mediste, no con lo que suponías.
+1. **Dónde aterrizó la pieza y con qué valores:** La barra de progreso aterrizó **dentro del catálogo**, creándose como `frontend/src/components/ui/progress.tsx` (el catálogo pasó de **5** piezas iniciales —`alert.tsx`, `button.tsx`, `card.tsx`, `input.tsx`, `label.tsx`— a **6** piezas, mientras que `frontend/src/components/` mantuvo sus 5 componentes de dominio intactos); respecto a colores escritos a pelo en `frontend/src/`, se pasó de **[5 / 6]** antes a **[59 / Y]** después, reutilizando los tokens semánticos declarados en `frontend/src/index.css` (que cuenta con **59** variables CSS con nombre).
 
-## 1. Las filas que cambian y la rama
+2. **Qué decidió ese comportamiento:** Aunque en el prompt no se mencionó la palabra catálogo ni rutas, al inspeccionar la pantalla de tareas antes de escribir el agente tuvo a la vista las importaciones existentes desde `@/components/ui/...` (`button`, `card`, `input`, etc.) y el patrón de componentes base tipo shadcn/ui ya instalado en el proyecto; al detectar esa convención explícita en el árbol de archivos que leyó como contexto, dedujo que una primitiva genérica como `Progress` pertenecía a `components/ui/` usando las variables semánticas (`bg-primary`, `bg-secondary`, etc.) en lugar de inventar estilos aislados en la página.
 
-Cuántas filas cambian de valor en tu cambio de esquema, medido con una consulta, y en qué rama del
-árbol de reversibilidad cae. Si tu migración no toca datos, dilo tal cual: también es una respuesta.
-
--
-
-## 2. Lo que la batería de pruebas no podía ver
-
-Una cosa que la batería de pruebas no podía ver. Si no encontraste ninguna, escribe qué buscaste y dónde.
-
--
-
-## 3. Tu duda
-
-De qué dudaste, o qué no pudiste comprobar.
-
--
+3. **Qué avisó el guardarraíl y qué no pudo ver:** Al pedirle deliberadamente cambiar el color de relleno por `#1D4ED8`, el hook mecánico en `.claude/hooks/` detectó el valor hexadecimal literal dentro de `frontend/src/` y disparó el aviso en consola sin bloquear la ejecución (llevando al agente a revertir o abstenerse de dejar el color a pelo); sin embargo, el script solo caza patrones sintácticos de color y no puede ver decisiones semánticas o de diseño, como si una pieza nueva duplica una existente fuera de `components/ui/`, si usa el token semántico correcto para su intención (por ejemplo `bg-destructive` en lugar de `bg-primary`) o si la jerarquía visual en pantalla es coherente, aspectos que dependen de la regla en `CLAUDE.md` y de la revisión humana.

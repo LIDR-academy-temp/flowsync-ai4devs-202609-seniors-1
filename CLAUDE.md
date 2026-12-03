@@ -153,6 +153,20 @@ Organización de `src/`:
 - `routes/` — `app-routes.tsx` más los guards `protected-route.tsx` y `public-only-route.tsx`.
 - `pages/`, `components/` — pantallas y componentes propios.
 
+### De dónde sale cada pieza de interfaz nueva
+
+Antes de escribir una pieza de interfaz nueva, se busca en este orden y se usa la primera que sirva:
+
+1. **Un componente del catálogo `src/components/ui/`** (shadcn/ui: `Button`, `Card`, `Input`, `Label`, `Alert`, `Progress`…), con sus variantes (`variant`, `size`) en vez de clases que las imiten.
+2. **Un componente de shadcn/ui que aún no esté en el catálogo**, traído con `npx shadcn@latest add <componente>` (nunca escrito a mano ni copiado de otro sitio).
+3. **Una composición propia en `src/components/`** hecha con piezas del catálogo.
+4. Solo si nada de lo anterior encaja, marcado nuevo; y aun así:
+
+- **Los colores salen siempre de los tokens de `src/index.css`** (`bg-background`, `text-foreground`, `bg-primary`, `text-primary-foreground`, `bg-muted`, `text-muted-foreground`, `bg-accent`, `border-border`, `ring-ring`, `text-destructive`…). Nada de hexadecimales (`#1D4ED8`, `bg-[#fff]`) ni de paleta cruda de Tailwind (`bg-blue-600`, `text-slate-500`, `bg-white`): no respetan el modo oscuro ni el tema.
+- Si hace falta un color que no existe, se añade el token en `src/index.css` (en `:root`, en `.dark` y en `@theme inline`) y se usa por su nombre.
+
+Un hook `PostToolUse` (`.claude/hooks/colores-a-pelo.sh`) avisa, sin bloquear, cuando un archivo de `frontend/src/` (salvo `index.css`) queda con un color a pelo. El aviso no es opcional: se corrige en la misma petición.
+
 La URL de la API sale de `VITE_API_URL` (ver `frontend/.env.example`); por defecto `http://localhost:3333`.
 
 ## Reglas de proceso

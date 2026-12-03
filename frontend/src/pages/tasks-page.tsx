@@ -12,6 +12,7 @@ import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
+import { Progress } from '@/components/ui/progress'
 import {
   DEFAULT_LIST_STATUSES,
   TASK_STATUSES,
@@ -218,6 +219,16 @@ export function TasksPage() {
   // confianza, y aquí es donde se nota si no lo era.
   const activeStatus = TASK_STATUSES.find((status) => status === statusParam)
 
+  // Proporción de hechas sobre lo que de verdad hay en pantalla, no sobre el
+  // total del equipo: con el filtro por defecto fuera las hechas, así que la
+  // barra baja a 0 a propósito en vez de mentir sobre lo que se está viendo.
+  const visibleDoneCount =
+    visibleTasks?.filter((task) => task.status === 'done').length ?? 0
+  const visibleDoneRatio =
+    visibleTasks && visibleTasks.length > 0
+      ? Math.round((visibleDoneCount / visibleTasks.length) * 100)
+      : 0
+
   return (
     <div className="bg-muted/40 min-h-svh">
       <header className="bg-background border-b">
@@ -323,16 +334,32 @@ export function TasksPage() {
             </AlertDescription>
           </Alert>
         ) : visibleTasks.length > 0 ? (
-          <ul className="bg-background divide-y rounded-lg border">
-            {visibleTasks.map((task) => (
-              <TaskItem
-                key={task.id}
-                task={task}
-                onChangeStatus={handleChangeStatus}
-                isBusy={pendingIds.has(task.id)}
+          <>
+            <div className="mb-3">
+              <div className="text-muted-foreground mb-1 flex justify-between text-sm">
+                <span>Hechas en esta vista</span>
+                <span>
+                  {visibleDoneCount} de {visibleTasks.length} (
+                  {visibleDoneRatio}%)
+                </span>
+              </div>
+              <Progress
+                value={visibleDoneRatio}
+                aria-label="Proporción de tareas hechas en esta vista"
+                className="[&>[data-slot=progress-indicator]]:bg-progress"
               />
-            ))}
-          </ul>
+            </div>
+            <ul className="bg-background divide-y rounded-lg border">
+              {visibleTasks.map((task) => (
+                <TaskItem
+                  key={task.id}
+                  task={task}
+                  onChangeStatus={handleChangeStatus}
+                  isBusy={pendingIds.has(task.id)}
+                />
+              ))}
+            </ul>
+          </>
         ) : statusParam ? (
           // Segundo final: el filtro es válido y ahora mismo no hay nada en
           // ese estado. Es una respuesta legítima, no un fallo.
