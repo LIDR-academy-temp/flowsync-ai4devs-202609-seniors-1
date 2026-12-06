@@ -7,6 +7,7 @@ import { useAuth } from '@/auth/use-auth'
 import { useAuthForm } from '@/auth/use-auth-form'
 import { TaskItem } from '@/components/task-item'
 import { TaskFilter } from '@/components/task-filter'
+import { TaskProgress } from '@/components/task-progress'
 import { FieldError } from '@/components/field-error'
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
@@ -42,9 +43,15 @@ export function TasksPage() {
   // El filtro pedido no existe. Va aparte de `loadError` a propósito: son dos
   // finales distintos y compartirlos es justo lo que hay que evitar.
   const [invalidFilter, setInvalidFilter] = useState<string | null>(null)
-  // Cuántas tareas hechas hay, para distinguir «el espacio está vacío» de
-  // «no queda nada abierto». Solo se resuelve cuando hace falta.
-  const [doneCount, setDoneCount] = useState<number | null>(null)
+  // El estado de cada tarea del equipo, con cualquier filtro. La lista se
+  // acota por estado y no sirve para medir cuánto hay hecho: de aquí salen la
+  // barra de progreso y el «hay N terminadas» de la vista vacía. Se carga una
+  // vez y se mantiene al día con lo que se hace desde esta pantalla.
+  const [teamStatuses, setTeamStatuses] = useState<ReadonlyMap<
+    number,
+    TaskStatus
+  > | null>(null)
+  const [teamLoadFailed, setTeamLoadFailed] = useState(false)
   const [title, setTitle] = useState('')
   const [statusError, setStatusError] = useState<string | null>(null)
   // Lo que una acción mía se ha llevado fuera de la vista actual. No es un
@@ -67,6 +74,39 @@ export function TasksPage() {
     [statusParam],
   )
 
+  const setTeamStatus = useCallback((id: number, status: TaskStatus) => {
+    setTeamStatuses((current) =>
+      current ? new Map(current).set(id, status) : current,
+    )
+  }, [])
+
+  useEffect(() => {
+    if (!token) return
+
+    let cancelled = false
+
+    setTeamStatuses(null)
+    setTeamLoadFailed(false)
+
+    // Sin filtro la API devuelve las abiertas; las hechas se piden aparte. Las
+    // dos juntas son todas: los tres estados están cubiertos.
+    Promise.all([api.listTasks(token), api.listTasks(token, 'done')])
+      .then(([open, done]) => {
+        if (cancelled) return
+        setTeamStatuses(
+          new Map([...open, ...done].map((task) => [task.id, task.status])),
+        )
+      })
+      .catch(() => {
+        // Sin el recuento la pantalla sigue sirviendo: solo falta la barra.
+        if (!cancelled) setTeamLoadFailed(true)
+      })
+
+    return () => {
+      cancelled = true
+    }
+  }, [token])
+
   useEffect(() => {
     if (!token) return
 
@@ -75,24 +115,13 @@ export function TasksPage() {
     setTasks(null)
     setLoadError(null)
     setInvalidFilter(null)
-    setDoneCount(null)
     setNotice(null)
     setStatusError(null)
 
     api
       .listTasks(token, statusParam ?? undefined)
-      .then(async (loaded) => {
-        if (cancelled) return
-        setTasks(loaded)
-
-        // Una vista por defecto vacía puede significar dos cosas muy
-        // distintas: que no hay nada, o que ya está todo hecho. Decir la
-        // primera cuando la verdad es la segunda le cuenta al equipo que no ha
-        // hecho nada. Una segunda consulta, y solo en este caso, lo resuelve.
-        if (statusParam || loaded.length > 0) return
-
-        const done = await api.listTasks(token, 'done').catch(() => [])
-        if (!cancelled) setDoneCount(done.length)
+      .then((loaded) => {
+        if (!cancelled) setTasks(loaded)
       })
       .catch((error: unknown) => {
         if (cancelled) return
@@ -141,6 +170,7 @@ export function TasksPage() {
       // La API devuelve la lista con las más recientes primero, así que la
       // recién creada entra por arriba. Sin recargar ni volver a pedirla.
       setTasks((current) => [created, ...(current ?? [])])
+      setTeamStatus(created.id, created.status)
       setTitle('')
 
       // Toda tarea nace pendiente, así que con el filtro puesto en otro estado
@@ -168,6 +198,8 @@ export function TasksPage() {
             item.id === task.id ? { ...item, status } : item,
           ) ?? current,
       )
+      // La barra avanza a la vez que la fila, y vuelve atrás con ella si falla.
+      setTeamStatus(task.id, status)
       setPendingIds((current) => new Set(current).add(task.id))
       setStatusError(null)
       setNotice(
@@ -185,6 +217,7 @@ export function TasksPage() {
             current?.map((item) => (item.id === updated.id ? updated : item)) ??
             current,
         )
+        setTeamStatus(updated.id, updated.status)
       } catch (error: unknown) {
         setTasks(
           (current) =>
@@ -192,6 +225,7 @@ export function TasksPage() {
               item.id === task.id ? { ...item, status: previousStatus } : item,
             ) ?? current,
         )
+        setTeamStatus(task.id, previousStatus)
         setNotice(null)
         setStatusError(
           `No se ha podido cambiar el estado. ${
@@ -206,8 +240,18 @@ export function TasksPage() {
         })
       }
     },
-    [matchesFilter, pendingIds, token],
+    [matchesFilter, pendingIds, setTeamStatus, token],
   )
+
+  // Una vista por defecto vacía puede significar dos cosas muy distintas: que
+  // no hay nada, o que ya está todo hecho. Decir la primera cuando la verdad es
+  // la segunda le cuenta al equipo que no ha hecho nada. Si el recuento no se
+  // pudo cargar, se cae en «no hay nada», que es lo que ya pasaba antes.
+  const doneCount = teamStatuses
+    ? [...teamStatuses.values()].filter((status) => status === 'done').length
+    : teamLoadFailed
+      ? 0
+      : null
 
   // Lo que se pinta no es lo que trajo la API sino lo que sigue cumpliendo el
   // filtro: de aquí sale que marcar algo como hecho lo saque de la vista.
@@ -292,6 +336,10 @@ export function TasksPage() {
             <InfoIcon />
             <AlertDescription>{notice}</AlertDescription>
           </Alert>
+        )}
+
+        {teamStatuses && doneCount !== null && (
+          <TaskProgress done={doneCount} total={teamStatuses.size} />
         )}
 
         {visibleTasks === undefined ? (
