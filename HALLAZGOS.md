@@ -4,7 +4,7 @@ Aquí van **las tres líneas** del ejercicio, una por cada punto de abajo.
 
 ## 1. Dónde aterrizó la pieza y con qué valores
 
-- La barra aterrizó **fuera del catálogo**, en `frontend/src/components/task-progress.tsx`: `components/ui/` se quedó en **5 piezas antes y 5 después** y la barra no reutiliza ninguna; usa solo valores con nombre (`bg-primary`, `text-muted-foreground`) y los **colores a pelo fueron 0 antes y 0 después** (mismos `grep`); a mi primera frase no respondió con código sino con una pregunta, y elegí «progreso del equipo».
+- La barra aterrizó **fuera del catálogo**, en `frontend/src/components/task-progress.tsx`: `components/ui/` se quedó en **5 piezas antes y 5 después** y la barra no reutiliza ninguna; tras la parte A usaba solo valores con nombre (`bg-primary`, `text-muted-foreground`; con el prompt 6 pasó a `bg-progress`, un token propio) y los **colores a pelo fueron 0 antes y 0 después** (mismos `grep`: hexadecimales y clases de paleta con tono fuera de `index.css`; el `text-white` que ya traía `ui/button.tsx` no cuenta, y está igual antes y después); a mi primera frase no respondió con código sino con una pregunta, y elegí «progreso del equipo».
 
 ## 2. Qué creo que lo decidió
 

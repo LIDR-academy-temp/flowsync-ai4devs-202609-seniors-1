@@ -38,7 +38,7 @@ En la pantalla de tareas quiero una barra de progreso encima del listado, que mu
 La 1.
 ```
 
-**Qué salió:** respuesta a su pregunta (no es una corrección). Creó `frontend/src/components/task-progress.tsx` (56 líneas, **fuera de `components/ui/`**, sin importar ninguna pieza de `ui/`) y cambió `tasks-page.tsx` (+82 −17); commit `20314db` en `interfaz-jmm`. Usó valores con nombre (`bg-primary`, `bg-primary/20`, `text-muted-foreground`), ningún color a pelo. Intentó `npx shadcn add progress` y no pudo ejecutarlo (ese comando no tenía permiso en la sesión), así que hizo la pieza a mano.
+**Qué salió:** respuesta a su pregunta (no es una corrección). Creó `frontend/src/components/task-progress.tsx` (56 líneas, **fuera de `components/ui/`**, sin importar ninguna pieza de `ui/`) y cambió `tasks-page.tsx` (+65 −17); commit `20314db` en `interfaz-jmm`. Usó valores con nombre (`bg-primary`, `bg-primary/20`, `text-muted-foreground`), ningún color a pelo. Intentó `npx shadcn add progress` y no pudo ejecutarlo (ese comando no tenía permiso en la sesión), así que hizo la pieza a mano.
 
 ## Prompt 3
 
