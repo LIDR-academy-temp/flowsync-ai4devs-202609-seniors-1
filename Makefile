@@ -147,7 +147,14 @@ image-run: ## Arranca la imagen en segundo plano (IMAGE_PORT, por defecto 3334) 
 		-e DB_HOST=host.docker.internal \
 		-e APP_URL=http://localhost:$(IMAGE_PORT) \
 		flowsync-api:local
-	@curl -s --retry 10 --retry-delay 1 --retry-connrefused http://localhost:$(IMAGE_PORT)/
+	@# Espera hasta 30 s a que la API conteste: con el puerto publicado, Docker acepta la
+	@# conexión antes de que Node escuche y el curl sale con 52 (respuesta vacía), un
+	@# error que --retry no reintenta. Si no contesta a tiempo, el curl final falla.
+	@for i in $$(seq 1 30); do \
+		curl -sf -o /dev/null http://localhost:$(IMAGE_PORT)/ && break; \
+		sleep 1; \
+	done
+	@curl -s http://localhost:$(IMAGE_PORT)/
 	@echo ""
 
 image-stop: ## Para y borra el contenedor de la imagen
