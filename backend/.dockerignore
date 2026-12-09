@@ -1,0 +1,29 @@
+# Contexto de `docker build` para backend/ (ver Dockerfile).
+# Lo que se lista aquí no llega al demonio de Docker ni puede acabar en la imagen.
+
+# Dependencias y salidas: se regeneran dentro de la imagen.
+node_modules
+**/node_modules
+build
+tmp
+coverage
+
+# Secretos y configuración local: la configuración entra al arrancar el
+# contenedor, nunca dentro de la imagen. Cubre .env, .env.test, .env.example y
+# cualquier variante, también en subdirectorios.
+.env
+.env.*
+**/.env
+**/.env.*
+
+# Ficheros de la propia imagen: cambiarlos no debe invalidar la caché de la copia.
+Dockerfile
+.dockerignore
+
+# Ruido del sistema, del editor y de npm.
+.DS_Store
+**/.DS_Store
+.idea
+.vscode
+.fleet
+npm-debug.log*

@@ -14,7 +14,7 @@ BACKEND  := backend
 FRONTEND := frontend
 
 .DEFAULT_GOAL := help
-.PHONY: test-unit test-e2e ui test-ui test-web hooks help setup start install env db-up db-down migrate seed db-readonly copia-produccion test clean
+.PHONY: test-unit test-e2e ui test-ui test-web hooks help setup start install env db-up db-down migrate seed db-readonly copia-produccion test image image-run image-stop clean
 
 # La ayuda se genera a partir de los comentarios `## ...` de cada target, para
 # que no haya un segundo listado que mantener a mano y que pueda divergir.
@@ -195,6 +195,59 @@ start: db-up ## Levanta las bases, el backend y el frontend
 	( cd $(FRONTEND) && npm run dev; \
 	  echo ""; echo "⚠️  El frontend se ha parado. Cerrando el backend."; kill -INT 0 ) & \
 	wait
+
+# ---------------------------------------------------------------------------
+# imagen Docker de la API (backend/Dockerfile)
+# ---------------------------------------------------------------------------
+
+IMAGE_NAME      := flowsync-api:local
+IMAGE_CONTAINER := flowsync-api-local
+# Por defecto 3334, para no chocar con `make start` (3333). Otro: make image-run IMAGE_PORT=4000
+IMAGE_PORT      ?= 3334
+
+image: ## Construye la imagen de la API (flowsync-api:local)
+	@echo "🐳 Construyendo $(IMAGE_NAME) con $(BACKEND)/ como contexto..."
+	@docker build -t $(IMAGE_NAME) $(BACKEND)
+
+# La configuración sale de backend/.env, pero hay tres valores que no sirven tal
+# cual dentro del contenedor y se pisan con -e (que manda sobre --env-file):
+#
+#   - HOST: con localhost el servidor solo escucha dentro del contenedor y el
+#     puerto publicado no llega; 0.0.0.0 escucha en todas las interfaces.
+#   - DB_HOST: localhost sería el propio contenedor. host.docker.internal es la
+#     máquina anfitriona, donde está publicado el puerto de la base (DB_PORT).
+#   - APP_URL: Docker lee --env-file literalmente, sin expandir ${...}. La
+#     aplicación sí expande `APP_URL=http://${HOST}:${PORT}`; Docker no, y la
+#     validación de URL de start/env.ts fallaría. Se le da ya resuelta.
+#
+# El servidor tarda unos segundos en bootear: se espera a que responda (hasta
+# 30 s) y, si el contenedor se cae antes, se enseñan sus logs en vez de esperar
+# en balde. La última orden es el curl que enseña la respuesta de la raíz.
+image-run: ## Arranca la imagen en segundo plano (puerto IMAGE_PORT, 3334 por defecto)
+	@if [ ! -f $(BACKEND)/.env ]; then \
+		echo "❌ Falta $(BACKEND)/.env. Ejecuta primero: make setup"; exit 1; \
+	fi
+	@echo "🐳 Arrancando $(IMAGE_CONTAINER) en http://localhost:$(IMAGE_PORT)..."
+	@docker run -d --name $(IMAGE_CONTAINER) \
+		-p $(IMAGE_PORT):3333 \
+		--env-file $(BACKEND)/.env \
+		-e HOST=0.0.0.0 \
+		-e DB_HOST=host.docker.internal \
+		-e APP_URL=http://localhost:$(IMAGE_PORT) \
+		$(IMAGE_NAME) >/dev/null
+	@echo "⏳ Esperando a que la API responda..."
+	@for i in $$(seq 1 30); do \
+		if [ "$$(docker inspect -f '{{.State.Running}}' $(IMAGE_CONTAINER) 2>/dev/null)" != "true" ]; then \
+			echo "❌ El contenedor se ha parado. Sus logs:"; docker logs $(IMAGE_CONTAINER); exit 1; \
+		fi; \
+		curl -s -o /dev/null http://localhost:$(IMAGE_PORT)/ && break; \
+		sleep 1; \
+	done
+	@curl -s -w '\n' http://localhost:$(IMAGE_PORT)/
+
+image-stop: ## Para y elimina el contenedor de la imagen
+	@echo "🛑 Parando y eliminando $(IMAGE_CONTAINER)..."
+	@docker rm -f $(IMAGE_CONTAINER) >/dev/null
 
 # ---------------------------------------------------------------------------
 # clean
