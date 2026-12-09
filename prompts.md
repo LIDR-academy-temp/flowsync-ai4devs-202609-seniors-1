@@ -152,31 +152,3 @@ Al terminar, diferencia claramente qué has podido verificar, qué has corregido
 ```
 
 **Qué salió:** El agente revisó los SHA de las acciones, ajustó el resumen de tests y evitó que las nuevas ejecuciones cancelaran un `infra-apply` en curso. Confirmó las condiciones de CI mediante comprobaciones parciales, quedando pendiente validar el workflow actualizado y ejecutarlo en un runner real. La validación local del pipeline terminó correctamente: make ci-lint devolvió código 0, los 69 tests del backend pasaron y se confirmaron los cinco trabajos de GitHub Actions. Los cambios quedaron guardados en el commit 3a911d7, pendiente de comprobar la ejecución real del workflow en GitHub.
-
----
-
-## Prompt 4
-
-**Modelo:** Sonnet 5.5 Medium
-**Herramienta:** Claude Code
-
-```
-
-```
-
-**Qué salió:** ...
-
----
-
-## Prompt 5
-
-**Modelo:** Sonnet 5.5 Medium
-**Herramienta:** Claude Code
-
-```
-
-```
-
-**Qué salió:** ...
-
----
