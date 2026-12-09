@@ -1,0 +1,208 @@
+# Comprobaciones automáticas de cada cambio propuesto. Cinco trabajos
+# independientes; los tres primeros no usan secretos y corren en paralelo, los
+# dos de infraestructura sí los usan y solo se activan para `.railway/**`.
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+# Por defecto, nada más que leer el código. Cada trabajo declara lo suyo.
+permissions:
+  contents: read
+
+# Un push nuevo a la misma rama cancela la ejecución anterior. En `main` NO:
+# cancelar el run anterior mataría un `infra-apply` a medias (la `concurrency`
+# del trabajo no protege de la del workflow).
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+
+jobs:
+  # -------------------------------------------------------------------------
+  # Sin secretos
+  # -------------------------------------------------------------------------
+  test:
+    name: tests del backend
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+
+    services:
+      db-test:
+        image: pgvector/pgvector:pg17
+        ports:
+          - 54411:5432
+        env:
+          POSTGRES_USER: flowsync
+          POSTGRES_PASSWORD: flowsync
+          POSTGRES_DB: flowsync_test
+        options: >-
+          --health-cmd "pg_isready -U flowsync -d flowsync_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+
+    env:
+      # `backend/.env.test` ya trae SESSION_DRIVER y DB_*. Faltan las que valida
+      # `start/env.ts`, con el mismo patrón que `openapi.yml`. Ninguna es un
+      # secreto: `APP_KEY` solo existe para que la validación pase.
+      # NODE_ENV=test hace que también `make migrate` (que migra «desarrollo»)
+      # use `.env.test`, o sea la base del servicio.
+      NODE_ENV: test
+      PORT: 3333
+      HOST: 127.0.0.1
+      LOG_LEVEL: silent
+      APP_KEY: clave-de-ci-sin-valor-secreto
+      APP_URL: http://127.0.0.1:3333
+
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7 (v7.0.1)
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: backend/package-lock.json
+
+      - name: Instalar dependencias del backend
+        run: npm ci
+        working-directory: backend
+
+      # El mismo comando que en local. La salida se guarda para el resumen;
+      # `pipefail` hace que el fallo de `make test` siga fallando el paso.
+      - name: Tests del backend
+        shell: bash
+        run: |
+          set -o pipefail
+          make test 2>&1 | tee "$RUNNER_TEMP/test.log"
+
+      - name: Resumen de tests
+        if: always()
+        shell: bash
+        run: |
+          {
+            echo "### Tests del backend"
+            echo '```'
+            sed 's/\x1b\[[0-9;]*m//g' "$RUNNER_TEMP/test.log" 2>/dev/null \
+              | grep -E '^\s*(Tests|Time)\s{2,}' || echo "Sin resumen de Japa (¿falló antes de ejecutar los tests?)"
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+  image:
+    name: la imagen del backend se construye
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7 (v7.0.1)
+        with:
+          persist-credentials: false
+
+      # Este trabajo demuestra que la imagen SE CONSTRUYE desde cero. No arranca
+      # el contenedor, así que NO garantiza que la aplicación arranque bien.
+      - name: Construir la imagen
+        run: make image
+
+  lint-workflows:
+    name: actionlint
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7 (v7.0.1)
+        with:
+          persist-credentials: false
+
+      - name: Validar los workflows
+        run: make ci-lint
+
+  # -------------------------------------------------------------------------
+  # Con secretos (RAILWAY_TOKEN). Separados de lo anterior a propósito.
+  # -------------------------------------------------------------------------
+  infra-plan:
+    name: plan de infraestructura
+    # Solo PR que tocan `.railway/**` y vienen de este repositorio: un fork no
+    # ve los secretos. El filtro de rutas va en el paso previo (los filtros de
+    # `on.paths` afectarían a los otros cuatro trabajos).
+    if: >-
+      github.event_name == 'pull_request' &&
+      github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      pull-requests: write # solo para publicar el plan como comentario
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7 (v7.0.1)
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+
+      - name: ¿Toca .railway/**?
+        id: filtro
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          if git diff --name-only "$BASE_SHA" "$HEAD_SHA" | grep -q '^\.railway/'; then
+            echo "cambia=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "cambia=false" >> "$GITHUB_OUTPUT"
+            echo "El PR no modifica .railway/**: no hay plan que publicar."
+          fi
+
+      - name: Plan de Railway
+        if: steps.filtro.outputs.cambia == 'true'
+        uses: railwayapp/config@9e17d413dbe219f19d62538d9c06b5dbb5e9abf8 # v1.2.0
+        with:
+          command: plan
+          railway-token: ${{ secrets.RAILWAY_TOKEN }}
+
+  infra-apply:
+    name: aplicar infraestructura
+    # Solo tras fusionar a `main` (push), nunca en un PR ni en un fork. El
+    # `environment` permite exigir aprobación manual y limita el secreto.
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    environment: production
+    # La acción localiza el plan (artefacto) del PR fusionado con el token del
+    # trabajo: de ahí `actions` y `pull-requests` en lectura. NO verificado en
+    # un runner real: si el apply falla por permisos, es lo primero que mirar.
+    permissions:
+      contents: read
+      actions: read
+      pull-requests: read
+    # Sin cancelar: un apply a medias no se interrumpe por un push posterior.
+    concurrency:
+      group: infra-apply
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7 (v7.0.1)
+        with:
+          persist-credentials: false
+          fetch-depth: 2
+
+      - name: ¿Toca .railway/**?
+        id: filtro
+        run: |
+          if git diff --name-only HEAD^ HEAD | grep -q '^\.railway/'; then
+            echo "cambia=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "cambia=false" >> "$GITHUB_OUTPUT"
+            echo "El commit no modifica .railway/**: nada que aplicar."
+          fi
+
+      - name: Aplicar en Railway
+        if: steps.filtro.outputs.cambia == 'true'
+        uses: railwayapp/config@9e17d413dbe219f19d62538d9c06b5dbb5e9abf8 # v1.2.0
+        with:
+          command: apply
+          railway-token: ${{ secrets.RAILWAY_TOKEN }}

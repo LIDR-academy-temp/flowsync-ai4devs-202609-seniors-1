@@ -14,7 +14,7 @@ BACKEND  := backend
 FRONTEND := frontend
 
 .DEFAULT_GOAL := help
-.PHONY: test-unit test-e2e ui test-ui test-web hooks help setup start install env db-up db-down migrate seed db-readonly copia-produccion test clean
+.PHONY: test-unit test-e2e ui test-ui test-web hooks help setup start install env db-up db-down migrate seed db-readonly copia-produccion test image image-run image-stop ci-lint clean
 
 # La ayuda se genera a partir de los comentarios `## ...` de cada target, para
 # que no haya un segundo listado que mantener a mano y que pueda divergir.
@@ -67,9 +67,15 @@ env:
 
 # `--wait` bloquea hasta que los dos healthchecks pasan: la imagen crea la base
 # la primera vez y no acepta conexiones mientras tanto.
+# En GitHub Actions (`CI=true`) la base de pruebas ya la aporta el servicio del
+# workflow en el 54411; levantar `db-test` desde compose chocaría con ese puerto.
 db-up: ## Levanta las bases de desarrollo (54410) y de pruebas (54411)
-	@echo "🐘 Levantando PostgreSQL (db y db-test)..."
-	@docker compose up -d --wait db db-test
+	@if [ -n "$$CI" ]; then \
+		echo "🐘 CI: la base la aporta el servicio del workflow, no se levanta compose."; \
+	else \
+		echo "🐘 Levantando PostgreSQL (db y db-test)..."; \
+		docker compose up -d --wait db db-test; \
+	fi
 
 # Sin `-v`: el volumen de desarrollo se conserva. La de pruebas es tmpfs y se vacía sola.
 db-down: ## Para las bases (la de desarrollo conserva sus datos)
@@ -195,6 +201,48 @@ start: db-up ## Levanta las bases, el backend y el frontend
 	( cd $(FRONTEND) && npm run dev; \
 	  echo ""; echo "⚠️  El frontend se ha parado. Cerrando el backend."; kill -INT 0 ) & \
 	wait
+
+# ---------------------------------------------------------------------------
+# image — la API del backend en una imagen Docker (build desde cero)
+# ---------------------------------------------------------------------------
+
+IMAGE_PORT ?= 3334
+
+image: ## Construye la imagen del backend (flowsync-api:local)
+	@echo "🐳 Construyendo flowsync-api:local..."
+	@docker build -t flowsync-api:local $(BACKEND)
+
+# `--env-file` carga backend/.env y los `-e` posteriores lo pisan: dentro del
+# contenedor la API tiene que escuchar en 0.0.0.0 y la base (db, puerto 54410 del
+# host) se alcanza como host.docker.internal. `--add-host` lo resuelve también en
+# Linux; en Docker Desktop ya existe. La imagen no lleva ningún .env.
+image-run: ## Arranca la imagen en segundo plano (puerto IMAGE_PORT, 3334 por defecto)
+	@test -f $(BACKEND)/.env || { echo "❌ Falta $(BACKEND)/.env. Ejecuta primero: make setup"; exit 1; }
+	@docker run -d --name flowsync-api-local \
+		--add-host=host.docker.internal:host-gateway \
+		--env-file $(BACKEND)/.env \
+		-e HOST=0.0.0.0 \
+		-e DB_HOST=host.docker.internal \
+		-e APP_URL=http://localhost:$(IMAGE_PORT) \
+		-p $(IMAGE_PORT):3333 \
+		flowsync-api:local >/dev/null
+	@echo "🚀 flowsync-api-local arrancado en http://localhost:$(IMAGE_PORT)"
+	@sleep 3
+	@curl -s http://localhost:$(IMAGE_PORT)/ || echo "⚠️  Sin respuesta; mira: docker logs flowsync-api-local"
+	@echo ""
+
+image-stop: ## Para y elimina el contenedor flowsync-api-local
+	@docker rm -f flowsync-api-local >/dev/null 2>&1 || true
+	@echo "🛑 flowsync-api-local parado y eliminado."
+
+# ---------------------------------------------------------------------------
+# ci-lint — valida los workflows de .github/workflows con actionlint
+# ---------------------------------------------------------------------------
+
+# Imagen oficial por Docker: no se instala actionlint en local. Se monta el
+# repositorio entero porque actionlint busca `.github/workflows` desde la raíz.
+ci-lint: ## Valida los workflows de GitHub Actions (actionlint por Docker)
+	@docker run --rm -v "$(CURDIR)":/repo -w /repo rhysd/actionlint:1.7.12 -color
 
 # ---------------------------------------------------------------------------
 # clean

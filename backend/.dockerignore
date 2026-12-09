@@ -1,0 +1,23 @@
+# Dependencias y salidas de build: se regeneran dentro de la imagen
+node_modules
+build
+tmp
+
+# Secretos y entornos (los valores entran en tiempo de ejecución, nunca en la imagen)
+.env
+.env.*
+!.env.example
+
+# Git, editores y herramientas del repo
+.git
+.gitignore
+.claude
+.vscode
+.idea
+.DS_Store
+
+# Registros y ficheros de la propia imagen
+*.log
+npm-debug.log*
+Dockerfile
+.dockerignore
