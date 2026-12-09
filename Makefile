@@ -14,7 +14,7 @@ BACKEND  := backend
 FRONTEND := frontend
 
 .DEFAULT_GOAL := help
-.PHONY: test-unit test-e2e ui test-ui test-web hooks help setup start install env db-up db-down migrate seed db-readonly copia-produccion test clean
+.PHONY: test-unit test-e2e ui test-ui test-web hooks help setup start install env db-up db-down migrate seed db-readonly copia-produccion test image image-run image-stop ci-lint clean
 
 # La ayuda se genera a partir de los comentarios `## ...` de cada target, para
 # que no haya un segundo listado que mantener a mano y que pueda divergir.
@@ -67,9 +67,18 @@ env:
 
 # `--wait` bloquea hasta que los dos healthchecks pasan: la imagen crea la base
 # la primera vez y no acepta conexiones mientras tanto.
+#
+# Con DB_EXTERNA definida, la base de pruebas ya la pone el entorno y compose no
+# se levanta. Es el caso del trabajo `test` de .github/workflows/ci.yml: allí
+# PostgreSQL es un contenedor de servicio publicado en el 54411, y `db-test`
+# chocaría con él por el puerto. Así el CI corre el mismo `make test` que tu máquina.
 db-up: ## Levanta las bases de desarrollo (54410) y de pruebas (54411)
-	@echo "🐘 Levantando PostgreSQL (db y db-test)..."
-	@docker compose up -d --wait db db-test
+	@if [ -n "$(DB_EXTERNA)" ]; then \
+		echo "🐘 DB_EXTERNA definida: las bases las pone el entorno, no se levanta compose."; \
+	else \
+		echo "🐘 Levantando PostgreSQL (db y db-test)..."; \
+		docker compose up -d --wait db db-test; \
+	fi
 
 # Sin `-v`: el volumen de desarrollo se conserva. La de pruebas es tmpfs y se vacía sola.
 db-down: ## Para las bases (la de desarrollo conserva sus datos)
@@ -152,6 +161,61 @@ test-web: ## Corre el recorrido de navegador (Playwright; necesita la aplicació
 hooks: ## Activa los hooks de git del repo (pre-push: make test-ui); una vez por clon
 	@git config core.hooksPath .githooks
 	@echo "✅ Hooks activados (core.hooksPath = .githooks). Antes de cada push correrá: make test-ui"
+
+# ---------------------------------------------------------------------------
+# imagen de la API (backend/Dockerfile)
+# ---------------------------------------------------------------------------
+
+# La imagen se construye desde cero a partir de backend/ (el .dockerignore deja
+# fuera node_modules, build, tmp y cualquier .env) y no lleva configuración dentro.
+IMAGE      := flowsync-api:local
+IMAGE_NAME := flowsync-api-local
+IMAGE_PORT ?= 3334
+
+image: ## Construye la imagen de la API (flowsync-api:local)
+	@echo "🐳 Construyendo $(IMAGE) desde $(BACKEND)/..."
+	@docker build -t $(IMAGE) $(BACKEND)
+
+# La configuración entra al arrancar: backend/.env como fichero de entorno, y
+# encima tres valores que en el contenedor no pueden ser los de ese fichero:
+#   - HOST=0.0.0.0, para que el servidor escuche fuera del propio contenedor;
+#   - DB_HOST=host.docker.internal, porque dentro del contenedor localhost es el
+#     propio contenedor y la base está en el host (`--add-host` lo resuelve
+#     también en Docker Engine sin Docker Desktop);
+#   - APP_URL, porque Docker no expande el ${HOST}:${PORT} que usa ese fichero.
+# Otro puerto: make image-run IMAGE_PORT=<puerto>
+image-run: db-up ## Arranca la imagen en segundo plano (http://localhost:IMAGE_PORT, por defecto 3334)
+	@if [ ! -f $(BACKEND)/.env ]; then \
+		echo "❌ Falta $(BACKEND)/.env. Ejecuta primero: make setup"; exit 1; \
+	fi
+	@echo "🚀 Arrancando $(IMAGE_NAME) en http://localhost:$(IMAGE_PORT)..."
+	@docker run -d --name $(IMAGE_NAME) \
+		--add-host=host.docker.internal:host-gateway \
+		-p $(IMAGE_PORT):3333 \
+		--env-file $(BACKEND)/.env \
+		-e HOST=0.0.0.0 \
+		-e DB_HOST=host.docker.internal \
+		-e APP_URL=http://localhost:$(IMAGE_PORT) \
+		$(IMAGE) >/dev/null
+	@sleep 2
+	@curl -s http://localhost:$(IMAGE_PORT)/; echo
+
+image-stop: ## Para y borra el contenedor de la imagen
+	@echo "🛑 Parando y borrando $(IMAGE_NAME)..."
+	@docker rm -f $(IMAGE_NAME) >/dev/null 2>&1 || true
+
+# ---------------------------------------------------------------------------
+# CI: los propios ficheros del pipeline
+# ---------------------------------------------------------------------------
+
+# actionlint desde su imagen oficial, sin instalar nada: monta la raíz del repo
+# y valida todos los workflows de .github/workflows/. Lo corre también el
+# trabajo `lint-workflows` de .github/workflows/ci.yml.
+ACTIONLINT_IMAGE := rhysd/actionlint:1.7.12
+
+ci-lint: ## Valida los workflows de .github/workflows/ con actionlint (Docker)
+	@echo "🔎 Validando .github/workflows/ con actionlint..."
+	@docker run --rm -v "$(CURDIR)":/repo --workdir /repo $(ACTIONLINT_IMAGE) -color
 
 # ---------------------------------------------------------------------------
 # start
