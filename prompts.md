@@ -192,3 +192,170 @@ Cerró la respuesta avisando de que el contenedor seguía levantado. No era cier
 #### Estado
 
 Parte A cerrada: imagen de 432 MB en disco / 100 MB comprimida, 12 variables reclamadas al arrancar sin entorno y `make image-run` respondiendo desde dentro del contenedor.
+
+---
+
+## Prompt 3 — Parte B: el pipeline
+
+**Modelo:** Sonnet 5.5 (`claude-sonnet-5-5`)
+**Herramienta:** Claude Code
+
+```
+Parte B del Módulo 13 (README.md de la raíz). Escribe en una sola pasada .github/workflows/ci.yml y un atajo ci-lint en el Makefile de la raíz.
+ci-lint: valida todos los workflows de .github/workflows/ con actionlint sin instalar nada, usando su imagen oficial de Docker rhysd/actionlint:1.7.12, montando la raíz del repositorio y con -color.
+ci.yml tiene cinco trabajos. Cada uno responde a una pregunta, y esa pregunta y su límite van en un comentario:
+1. test: ¿la suite del backend pasa en una máquina limpia? PostgreSQL como contenedor de servicio con pgvector/pgvector:pg17 publicado en el 54411, que es el que espera backend/.env.test (usuario flowsync, contraseña flowsync, base flowsync_test), esperando a que esté sano. Ejecuta exactamente make test, ni un node ace a mano. Las variables que exige backend/start/env.ts y no están en .env.test van en el env del trabajo, como hace openapi.yml.
+2. image: ¿el artefacto se puede fabricar desde cero? make image, sin arrancar el contenedor; ese límite tiene que estar escrito en un comentario.
+3. lint-workflows: ¿los propios archivos del pipeline son válidos? make ci-lint.
+4. infra-plan: ¿qué cambiaría en la infraestructura si este cambio se fusiona? Solo en pull requests que toquen .railway/**, y solo si el pull request viene del propio repositorio y no de un fork. Con la acción oficial railwayapp/config en su versión v1.2.0, command: plan y el token en el secreto RAILWAY_TOKEN, para que el plan se publique como comentario del pull request.
+5. infra-apply: el mismo plan con command: apply, solo cuando el pull request se fusiona.
+Reglas para todo el archivo:
+- Permisos mínimos declarados por trabajo; nunca write-all.
+- Cada acción de terceros fijada a su SHA de commit completo, con la etiqueta de versión en un comentario al lado. Resuelve cada SHA por red, no de memoria, y enséñame el comando que usaste y su salida.
+- test, image y lint-workflows en paralelo.
+- La ejecución anterior se cancela si llega otro push a la misma rama.
+- El recuento de tests se publica en el resumen de la ejecución, no en un echo que se pierde en el registro.
+- Sigue el estilo de openapi.yml y revisor.yml.
+- Ningún secreto con valor en ningún archivo.
+Restricciones:
+- No ejecutes make ci-lint: lo corro yo y te traigo la salida.
+- No crees .railway/ ni toques nada fuera de ci.yml y del Makefile.
+- Esto no es una funcionalidad del backend: no uses la skill backend-feature.
+- No hagas push ni abras pull request.
+- Commitea en la rama actual, pipeline-dmartinezn.
+- Al terminar, enséñame ci.yml completo y el atajo ci-lint, y dime qué añadiste por tu cuenta que no estuviera en esta lista.
+```
+
+**Qué salió:** escribió los cinco trabajos y resolvió los SHA por red. Por su cuenta avisó de que el trabajo `test` fallaría en GitHub (`make test` → `db-up` → compose choca con el servicio en el 54411) y, en vez de arreglarlo, me devolvió la decisión. `make ci-lint` salió con 0 aun con ese fallo dentro.
+
+### Respuesta
+
+#### Revisión previa del agente
+
+- Leyó `openapi.yml`, `revisor.yml`, `backend/.env.test`, `backend/start/env.ts`, `backend/.env.example` y `compose.yaml`.
+- Resolvió los SHA con `git ls-remote https://github.com/<acción>.git "refs/tags/<tag>" "refs/tags/<tag>^{}"`.
+- Descargó el `action.yml` y el `README.md` de `railwayapp/config` en el SHA fijado para ver sus entradas (`command`, `railway-token`...) y los permisos que pide.
+- Comprobó que el YAML parsea y que `make -n ci-lint` se expande. No ejecutó actionlint ni Docker.
+
+#### SHA resueltos por red
+
+| Acción | Etiqueta | SHA |
+|---|---|---|
+| `actions/checkout` | `v7` | `3d3c42e5aac5ba805825da76410c181273ba90b1` |
+| `actions/setup-node` | `v7` | `8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce` |
+| `railwayapp/config` | `v1.2.0` | `9e17d413dbe219f19d62538d9c06b5dbb5e9abf8` |
+
+Las tres son etiquetas ligeras (sin línea `^{}`), así que el SHA ya es el del commit. Los volví a resolver con el mismo comando, por mi cuenta, y coinciden.
+
+#### Qué escribió
+
+Commit `e584df4` `ci: workflow con cinco trabajos (test, image, lint-workflows, infra-plan, infra-apply) y atajo ci-lint`: `ci.yml` (208 líneas) y `Makefile` (+11 / −1).
+
+| Trabajo | Pregunta | Cómo |
+|---|---|---|
+| `test` | ¿La suite pasa en una máquina limpia? | Servicio `pgvector/pgvector:pg17` en `54411:5432` con `pg_isready` por TCP; `env` con `NODE_ENV`, `PORT`, `HOST`, `LOG_LEVEL`, `APP_KEY` de mentira y `APP_URL`; `setup-node` 24, `npm ci` y `make test 2>&1 \| tee test.log` con `shell: bash` (pipefail); recuento en `$GITHUB_STEP_SUMMARY` con `if: always()` |
+| `image` | ¿El artefacto se fabrica desde cero? | `make image`; el comentario dice que afirma que se construye, no que arranque |
+| `lint-workflows` | ¿Los workflows son válidos? | `make ci-lint` |
+| `infra-plan` | ¿Qué cambiaría en la infraestructura? | PR no cerrado y del propio repo; primer paso con `gh api .../pulls/N/files` que mira si toca `.railway/`; `railwayapp/config` con `command: plan` |
+| `infra-apply` | ¿Se aplica el plan revisado? | PR cerrado con `merged == true` y del propio repo; mismo filtro; checkout de `merge_commit_sha`; `command: apply` |
+
+A nivel de archivo: `permissions: {}`, `concurrency` `ci-${{ github.ref }}` con `cancel-in-progress`, disparadores `pull_request` (`opened`, `synchronize`, `reopened`, `closed`) y `push` a `main`.
+
+```make
+ci-lint: ## Valida los workflows de .github/workflows/ con actionlint (Docker)
+	@docker run --rm -v "$(CURDIR):/repo" -w /repo rhysd/actionlint:1.7.12 -color
+```
+
+#### Lo que añadió por su cuenta (según su propia respuesta)
+
+| Añadido | Su motivo |
+|---|---|
+| Evento `closed` y `if: github.event.action != 'closed'` en los tres primeros | `infra-apply` necesita saber cuándo se fusiona |
+| `push` a `main` | Como `openapi.yml` |
+| Filtro de `.railway/` como primer paso (`gh api`) y no como `paths:` | Un `paths:` de workflow dejaría sin correr a los otros tres trabajos |
+| `infra-apply` también comprueba `.railway/` y el origen del PR | Sin eso, cualquier PR fusionado fallaría |
+| `pull-requests: write` y `actions: read` en `infra-plan`; `pull-requests: read` y `actions: read` en `infra-apply` | Los pide el README de la acción (comentario y artefacto del plan) |
+| `setup-node` 24 con caché y `npm ci` en `test` | `make test` necesita las dependencias |
+| `tee`, `shell: bash` y `sed` para quitar colores | Conservar el código de salida y publicar el recuento |
+| `timeout-minutes` en todos y `name:` en castellano | Estilo de los workflows existentes |
+
+Consecuencia del filtro por paso: en un PR del propio repositorio que no toca `.railway/`, `infra-plan` sale en verde sin hacer nada, en vez de aparecer como saltado.
+
+#### Lo que detectó y no arregló
+
+> `make test` pasa por `migrate` y luego `db-up`, que hace `docker compose up --wait db db-test`. `db-test` publica el 54411 en `compose.yaml`, y ese puerto ya lo ocupa el contenedor de servicio, así que compose no podrá arrancar. No lo he tocado porque tu encargo fijaba el servicio en el 54411 y `make test` tal cual.
+
+Propuso dos salidas: quitar el servicio y dejar que compose levante las bases, o que CI no pase por `db-up`.
+
+#### Resultados (los corrí yo)
+
+| Comando | Salida |
+|---|---|
+| `make ci-lint; echo "exit=$?"` | ✔ `exit=0`. Solo las líneas de `docker pull` de `rhysd/actionlint:1.7.12` (primera descarga); ningún hallazgo en `ci.yml`, `openapi.yml`, `revisor.yml` ni `chromatic.yml` |
+
+#### Estado
+
+Workflow válido para actionlint, pero con un trabajo `test` que fallaría en GitHub. actionlint no lo ve porque no sabe qué ejecuta `make test`. Se corrige en el Prompt 4.
+
+---
+
+## Prompt 4 — Parte B: el trabajo `test` sin compose en CI
+
+**Modelo:** Sonnet 5.5 (`claude-sonnet-5-5`)
+**Herramienta:** Claude Code
+
+```
+Opción 2: que en CI make test no pase por db-up y use solo el contenedor de servicio.
+Condiciones:
+- El trabajo test sigue ejecutando exactamente make test, y el servicio pgvector/pgvector:pg17 sigue en el 54411.
+- En local, make test, make migrate y make db-up hacen lo mismo que ahora.
+- Toca solo lo necesario en el Makefile y en ci.yml, y deja escrito en un comentario por qué CI no levanta compose.
+- No ejecutes make ci-lint ni Docker: lo corro yo.
+- Commitea en pipeline-dmartinezn y enséñame el diff.
+```
+
+**Qué salió:** a la primera. Una variable `DB_EXTERNA` hace que `db-up` no toque compose en CI. En local no cambia nada.
+
+### Respuesta
+
+#### Qué se hizo
+
+Commit `f350383` `ci: make test no levanta compose en CI (DB_EXTERNA); usa el servicio de PostgreSQL`. Lo comprobó con `make -n` (con y sin la variable) y no ejecutó Docker.
+
+```diff
+# .github/workflows/ci.yml (env del trabajo test)
+       APP_URL: http://127.0.0.1:3333
++      # `make test` pasa por `db-up`, que levanta compose (db y db-test). Aquí no
++      # debe: el servicio de arriba ya ocupa el 54411 y compose fallaría al
++      # publicarlo. Con DB_EXTERNA definida, `db-up` no hace nada y `make test`
++      # sigue siendo el mismo comando que en local.
++      DB_EXTERNA: 'true'
+# Makefile
++# Con DB_EXTERNA definida (solo lo hace CI) no se toca compose: el pipeline ya trae
++# PostgreSQL como contenedor de servicio en el 54411, y compose intentaría publicar
++# ese mismo puerto y fallaría. En local la variable no existe y nada cambia.
+ db-up: ## Levanta las bases de desarrollo (54410) y de pruebas (54411)
+-	@echo "🐘 Levantando PostgreSQL (db y db-test)..."
+-	@docker compose up -d --wait db db-test
++	@if [ -n "$(DB_EXTERNA)" ]; then \
++		echo "🐘 DB_EXTERNA definida: no se levanta compose, la base de pruebas la pone el entorno."; \
++	else \
++		echo "🐘 Levantando PostgreSQL (db y db-test)..."; \
++		docker compose up -d --wait db db-test; \
++	fi
+```
+
+Además explicó que, como el trabajo lleva `NODE_ENV: test`, el paso de `migrate` que migra "la de desarrollo" también apunta a la base del servicio. Es idempotente y no estorba.
+
+#### Resultados (los corrí yo)
+
+| Comprobación | Comando | Salida |
+|---|---|---|
+| Linter | `make ci-lint; echo "exit=$?"` | ✔ `exit=0`, en silencio |
+| Local sin cambios | `make test` | ✔ `🐘 Levantando PostgreSQL (db y db-test)...` y `Tests  69 passed (69)` |
+| Simulación del trabajo `test` de CI | `docker compose stop db-test`, un `pgvector/pgvector:pg17` suelto en el `54411` y `DB_EXTERNA=true NODE_ENV=test make test` | ✔ `🐘 DB_EXTERNA definida: no se levanta compose...` y `Tests  69 passed (69)` |
+| Vuelta al estado local | `docker stop ci-postgres` y `make db-up` | ✔ `db` y `db-test` `Healthy` |
+
+#### Estado
+
+Parte B cerrada: `make ci-lint` en silencio con código 0, y el camino de CI del trabajo `test` probado en local con un PostgreSQL suelto en el 54411. Lo que no se ha visto es el workflow corriendo en GitHub.
