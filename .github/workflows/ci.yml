@@ -1,0 +1,217 @@
+# Pipeline del repositorio: cinco trabajos y cada uno responde UNA pregunta.
+# Que todos salgan en verde significa que ninguna de estas cinco comprobaciones
+# ha fallado, no que el cambio esté bien.
+#
+#   test            ¿La suite del backend pasa en una máquina limpia?
+#   image           ¿El artefacto se puede fabricar desde cero?
+#   lint-workflows  ¿Los propios archivos del pipeline son válidos?
+#   infra-plan      ¿Qué cambiaría en la infraestructura si esto se fusiona?
+#   infra-apply     Lo mismo, aplicado, cuando el pull request se fusiona.
+#
+# Cada acción de terceros va fijada a su SHA de commit completo, con su
+# etiqueta al lado: una etiqueta se puede mover, un SHA no.
+name: CI
+
+on:
+  pull_request:
+    # `closed` además de los tres de siempre: es el evento en el que
+    # `infra-apply` aplica el plan de un pull request fusionado.
+    types: [opened, synchronize, reopened, closed]
+  push:
+    branches: [main]
+
+# Nada por defecto: cada trabajo declara los permisos que necesita.
+permissions: {}
+
+# Si llegan dos pushes seguidos a la misma referencia, solo interesa el último.
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  # ¿La suite del backend pasa en una máquina limpia?
+  test:
+    name: suite del backend
+    # Al cerrar un pull request no hay nada nuevo que probar.
+    if: github.event.action != 'closed'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    services:
+      # La base de pruebas, en el puerto que `backend/.env.test` ya espera.
+      # Mismo healthcheck que `db-test` en compose.yaml: por TCP, para no dar
+      # por sana la base mientras la imagen todavía la está creando.
+      db-test:
+        image: pgvector/pgvector:pg17
+        env:
+          POSTGRES_USER: flowsync
+          POSTGRES_PASSWORD: flowsync
+          POSTGRES_DB: flowsync_test
+        ports:
+          - 54411:5432
+        options: >-
+          --health-cmd "pg_isready -h 127.0.0.1 -U flowsync -d flowsync_test"
+          --health-interval 2s
+          --health-timeout 3s
+          --health-retries 30
+          --health-start-period 5s
+    env:
+      # Las que `start/env.ts` valida al arrancar y `.env.test` no trae (este
+      # solo pone la sesión y la base). Ninguna es un secreto ni tiene que
+      # serlo: `APP_KEY` existe solo para que la validación pase.
+      NODE_ENV: test
+      PORT: 3333
+      HOST: 127.0.0.1
+      LOG_LEVEL: silent
+      APP_KEY: clave-de-ci-sin-valor-secreto
+      APP_URL: http://127.0.0.1:3333
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: backend/package-lock.json
+
+      - name: Instalar dependencias del backend
+        run: npm ci
+        working-directory: backend
+
+      # El mismo comando que se corre en local. La salida se guarda además en
+      # un fichero para sacar de ella el recuento en el paso siguiente.
+      # `shell: bash` explícito porque así GitHub lo lanza con `-o pipefail`:
+      # sin él, el código de salida sería el de `tee` y una suite en rojo
+      # dejaría el paso en verde.
+      - name: make test
+        shell: bash
+        run: make test 2>&1 | tee "$RUNNER_TEMP/make-test.log"
+
+      # El recuento va al resumen de la ejecución, no al registro. Corre también
+      # si la suite falla: es cuando más interesa ver cuántos tests cayeron.
+      - name: Publicar el recuento de tests
+        if: always()
+        run: |
+          recuento=$(sed 's/\x1b\[[0-9;]*m//g' "$RUNNER_TEMP/make-test.log" | grep -E '^\s*Tests\s' | tail -n1 | sed -E 's/^\s*Tests\s+//')
+          {
+            echo "### Suite del backend"
+            echo ""
+            echo "${recuento:-La suite no llegó a publicar un recuento: mira el registro del paso make test.}"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+  # ¿El artefacto se puede fabricar desde cero?
+  image:
+    name: imagen de la API
+    if: github.event.action != 'closed'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+
+      # Solo construye. NO arranca el contenedor: un verde aquí afirma que la
+      # imagen se fabrica desde cero, no que la aplicación arranque dentro
+      # (variables, base de datos y puerto quedan fuera de esta comprobación).
+      - name: make image
+        run: make image
+
+  # ¿Los propios archivos del pipeline son válidos?
+  lint-workflows:
+    name: workflows válidos
+    if: github.event.action != 'closed'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+
+      - name: make ci-lint
+        run: make ci-lint
+
+  # ¿Qué cambiaría en la infraestructura si este cambio se fusiona?
+  infra-plan:
+    name: plan de infraestructura
+    # Un pull request desde un fork no recibe los secretos: sin RAILWAY_TOKEN
+    # la acción fallaría sin explicar por qué. Se salta limpiamente, con el
+    # mismo criterio que `revisor.yml` y `chromatic.yml`.
+    if: >-
+      github.event_name == 'pull_request'
+      && github.event.action != 'closed'
+      && github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    # `pull-requests: write` para publicar el plan como comentario del pull
+    # request (y leer sus ficheros cambiados); `contents: read` para el checkout.
+    permissions:
+      contents: read
+      pull-requests: write
+    steps:
+      # El filtro de rutas va dentro del trabajo y no en `on:`, porque los
+      # otros trabajos tienen que correr en cualquier pull request.
+      - name: ¿El pull request toca .railway/?
+        id: cambios
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+        run: |
+          if gh api --paginate "repos/$GITHUB_REPOSITORY/pulls/$PR_NUMBER/files" --jq '.[].filename' | grep -q '^\.railway/'; then
+            echo "railway=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "railway=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - if: steps.cambios.outputs.railway == 'true'
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+
+      - if: steps.cambios.outputs.railway == 'true'
+        uses: railwayapp/config@9e17d413dbe219f19d62538d9c06b5dbb5e9abf8 # v1.2.0
+        with:
+          command: plan
+          railway-token: ${{ secrets.RAILWAY_TOKEN }}
+
+  # Lo mismo, aplicado: solo cuando el pull request se fusiona.
+  infra-apply:
+    name: aplicar infraestructura
+    if: >-
+      github.event_name == 'pull_request'
+      && github.event.action == 'closed'
+      && github.event.pull_request.merged == true
+      && github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    # `actions: read` para descargar el plan que dejó `infra-plan` como
+    # artefacto; `pull-requests: read` para ver qué ficheros tocó el pull request.
+    permissions:
+      contents: read
+      actions: read
+      pull-requests: read
+    steps:
+      - name: ¿El pull request toca .railway/?
+        id: cambios
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+        run: |
+          if gh api --paginate "repos/$GITHUB_REPOSITORY/pulls/$PR_NUMBER/files" --jq '.[].filename' | grep -q '^\.railway/'; then
+            echo "railway=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "railway=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - if: steps.cambios.outputs.railway == 'true'
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          # El commit fusionado: la acción comprueba que su `.railway/` es el
+          # mismo árbol que se planificó.
+          ref: ${{ github.event.pull_request.merge_commit_sha }}
+
+      # Aplica el plan que se revisó en el pull request, sin volver a
+      # planificar: si el entorno o `.railway/` cambiaron desde entonces, falla.
+      - if: steps.cambios.outputs.railway == 'true'
+        uses: railwayapp/config@9e17d413dbe219f19d62538d9c06b5dbb5e9abf8 # v1.2.0
+        with:
+          command: apply
+          railway-token: ${{ secrets.RAILWAY_TOKEN }}

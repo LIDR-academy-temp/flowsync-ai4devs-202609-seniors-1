@@ -1,0 +1,14 @@
+# Lo que no entra en el contexto de construcción de la imagen (backend/Dockerfile).
+
+# Dependencias: la imagen hace su propio `npm ci`.
+node_modules
+
+# Salidas locales: la imagen compila su propio build/.
+build
+tmp
+
+# Ningún .env, en ningún directorio.
+.env
+.env.*
+**/.env
+**/.env.*
