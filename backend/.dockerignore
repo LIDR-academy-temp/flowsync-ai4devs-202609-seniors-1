@@ -1,0 +1,18 @@
+# Se reinstalan dentro de la imagen con npm ci.
+node_modules
+
+# Salida de `node ace build`: se genera dentro de la imagen.
+build
+
+# Ficheros temporales de AdonisJS.
+tmp
+
+# Variables de entorno: nunca entran en la imagen; se pasan al arrancar.
+.env
+.env.*
+**/.env
+**/.env.*
+
+# Ficheros de la imagen que no necesita la compilación.
+Dockerfile
+.dockerignore
