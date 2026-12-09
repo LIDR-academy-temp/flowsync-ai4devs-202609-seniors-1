@@ -52,7 +52,7 @@ Restricciones:
 - No abras el PR.
 ```
 
-**Qué salió:** a la primera, sin preguntas: Dockerfile de dos etapas sobre `node:24-alpine` (sin `ENV` ni `ARG`, usuario `node`, `npm ci --omit=dev` dentro de `build/`), `.dockerignore` con todos los `.env*` y los atajos `image`, `image-run` e `image-stop`, commiteado en `8cdc179`. Añadió por su cuenta `npm cache clean --force` y que los ficheros queden de root; avisó, sin parchearlo, de que el `curl` puede llegar antes que el servidor, de que `host.docker.internal` contra la base en `127.0.0.1` no funcionaría en Linux y de que la etiqueta base no va fijada por digest. Sin comprobar todavía: falta `make image` y `make image-run`.
+**Qué salió:** a la primera, sin preguntas: Dockerfile de dos etapas sobre `node:24-alpine` (sin `ENV` ni `ARG`, usuario `node`, `npm ci --omit=dev` dentro de `build/`), `.dockerignore` con todos los `.env*` y los atajos `image`, `image-run` e `image-stop`, commiteado en `8cdc179`. Añadió por su cuenta `npm cache clean --force` y que los ficheros queden de root; avisó, sin parchearlo, de que el `curl` puede llegar antes que el servidor, de que `host.docker.internal` contra la base en `127.0.0.1` no funcionaría en Linux y de que la etiqueta base no va fijada por digest. Comprobado después: `make image` construyó en 127 s una imagen de 252 MB; sin variables, el contenedor murió reclamando 12; `make image-run` respondió `{"hello":"world"}`, pero el `curl` del atajo salió con código 52 porque llega antes que el servidor, y el log muestra un `EACCES` no fatal sobre `.adonisjs/server/routes.d.ts`. No hizo falta pedir corrección.
 
 ## Prompt 2
 
@@ -90,7 +90,7 @@ Restricciones:
 - No abras el PR.
 ```
 
-**Qué salió:** a la primera, sin preguntas: `ci.yml` con los cinco trabajos y `permissions: {}` arriba, con los permisos declarados por trabajo; `checkout` y `setup-node` en `v7` y `railwayapp/config` en `v1.2.0`, fijadas a su SHA resuelto con `git ls-remote`; y el recuento de Japa en `$GITHUB_STEP_SUMMARY`. Más el atajo `ci-lint`, todo commiteado en `74d53ed`. Añadió por su cuenta: el filtro de `.railway/` dentro de los trabajos (con `gh api`) en vez de en `on:`, el evento `closed` (con `if` para que los otros tres trabajos no corran al cerrar) y `shell: bash` para que `make test | tee` falle con `pipefail`. Avisó, sin parchearlo, de que `make test` en CI pasa por `db-up` (`docker compose up db-test`), que choca en el 54411 con el servicio, y de que la cancelación por push podría cortar un `infra-apply` a medias. Sin comprobar todavía: falta `make ci-lint`.
+**Qué salió:** a la primera, sin preguntas: `ci.yml` con los cinco trabajos y `permissions: {}` arriba, con los permisos declarados por trabajo; `checkout` y `setup-node` en `v7` y `railwayapp/config` en `v1.2.0`, fijadas a su SHA resuelto con `git ls-remote`; y el recuento de Japa en `$GITHUB_STEP_SUMMARY`. Más el atajo `ci-lint`, todo commiteado en `74d53ed`. Añadió por su cuenta: el filtro de `.railway/` dentro de los trabajos (con `gh api`) en vez de en `on:`, el evento `closed` (con `if` para que los otros tres trabajos no corran al cerrar) y `shell: bash` para que `make test | tee` falle con `pipefail`. Avisó, sin parchearlo, de que `make test` en CI pasa por `db-up` (`docker compose up db-test`), que choca en el 54411 con el servicio, y de que la cancelación por push podría cortar un `infra-apply` a medias. Comprobado después: `make ci-lint` no imprimió nada y salió con código 0, sobre los cuatro workflows. No hizo falta pedir corrección.
 
 ## Prompt 3
 
