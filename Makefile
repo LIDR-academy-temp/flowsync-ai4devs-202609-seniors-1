@@ -14,7 +14,7 @@ BACKEND  := backend
 FRONTEND := frontend
 
 .DEFAULT_GOAL := help
-.PHONY: test-unit test-e2e ui test-ui test-web hooks help setup start install env db-up db-down migrate seed db-readonly copia-produccion test clean
+.PHONY: test-unit test-e2e ui test-ui test-web hooks help setup start install env db-up db-down migrate seed db-readonly copia-produccion image image-run image-stop test clean
 
 # La ayuda se genera a partir de los comentarios `## ...` de cada target, para
 # que no haya un segundo listado que mantener a mano y que pueda divergir.
@@ -123,6 +123,35 @@ test-unit: migrate ## Solo la suite unitaria (sin servidor ni base de datos)
 
 test-e2e: migrate ## Solo la suite funcional: peticiones HTTP reales contra la base de pruebas
 	@cd $(BACKEND) && node ace test functional
+
+# ---------------------------------------------------------------------------
+# imagen de la API (backend/Dockerfile)
+# ---------------------------------------------------------------------------
+
+IMAGE_PORT ?= 3334
+
+image: ## Construye la imagen de la API (flowsync-api:local)
+	@docker build -t flowsync-api:local $(BACKEND)
+
+# `--env-file` pasa backend/.env y los `-e` posteriores lo pisan: dentro del
+# contenedor localhost es el propio contenedor (de ahí DB_HOST), y Docker no
+# expande el ${HOST}:${PORT} que usa APP_URL en ese fichero. El puerto se publica
+# solo en 127.0.0.1: la API no queda alcanzable desde otras máquinas. El HOST=0.0.0.0
+# es el de dentro del contenedor, y ahí es lo correcto.
+image-run: ## Arranca la imagen en segundo plano (IMAGE_PORT, por defecto 3334) y la prueba
+	@docker run -d --name flowsync-api-local \
+		-p 127.0.0.1:$(IMAGE_PORT):3333 \
+		--add-host=host.docker.internal:host-gateway \
+		--env-file $(BACKEND)/.env \
+		-e HOST=0.0.0.0 \
+		-e DB_HOST=host.docker.internal \
+		-e APP_URL=http://localhost:$(IMAGE_PORT) \
+		flowsync-api:local
+	@curl -s --retry 10 --retry-delay 1 --retry-connrefused http://localhost:$(IMAGE_PORT)/
+	@echo ""
+
+image-stop: ## Para y borra el contenedor de la imagen
+	@docker rm -f flowsync-api-local
 
 # ---------------------------------------------------------------------------
 # frontend: catálogo de componentes y comprobaciones de interfaz
