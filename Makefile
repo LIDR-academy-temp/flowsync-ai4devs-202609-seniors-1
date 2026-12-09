@@ -14,7 +14,7 @@ BACKEND  := backend
 FRONTEND := frontend
 
 .DEFAULT_GOAL := help
-.PHONY: test-unit test-e2e ui test-ui test-web hooks help setup start install env db-up db-down migrate seed db-readonly copia-produccion test clean
+.PHONY: test-unit test-e2e ui test-ui test-web hooks help setup start install env db-up db-down migrate seed db-readonly copia-produccion test image image-run image-stop ci-lint clean
 
 # La ayuda se genera a partir de los comentarios `## ...` de cada target, para
 # que no haya un segundo listado que mantener a mano y que pueda divergir.
@@ -152,6 +152,61 @@ test-web: ## Corre el recorrido de navegador (Playwright; necesita la aplicació
 hooks: ## Activa los hooks de git del repo (pre-push: make test-ui); una vez por clon
 	@git config core.hooksPath .githooks
 	@echo "✅ Hooks activados (core.hooksPath = .githooks). Antes de cada push correrá: make test-ui"
+
+# ---------------------------------------------------------------------------
+# imagen de la API (backend/Dockerfile)
+# ---------------------------------------------------------------------------
+
+IMAGE_TAG       := flowsync-api:local
+IMAGE_CONTAINER := flowsync-api-local
+IMAGE_PORT      ?= 3334
+
+image: ## Construye la imagen de la API (flowsync-api:local)
+	@echo "🐳 Construyendo $(IMAGE_TAG) desde $(BACKEND)/..."
+	@docker build -t $(IMAGE_TAG) $(BACKEND)
+
+# La configuración entra aquí, no en la imagen: backend/.env como fichero de
+# entorno y, encima, tres valores que en el contenedor no valen tal cual:
+#   - HOST=0.0.0.0: con `localhost` solo escucharía dentro del contenedor y el
+#     puerto publicado no llegaría a nadie.
+#   - DB_HOST=host.docker.internal: dentro del contenedor, `localhost` es el
+#     propio contenedor y no la base de desarrollo. `--add-host` hace que ese
+#     nombre exista también en Docker Engine nativo de Linux (Docker Desktop ya
+#     lo define).
+#   - APP_URL: `--env-file` no expande el ${HOST}:${PORT} de .env, así que
+#     llegaría literal.
+# Otro puerto: make image-run IMAGE_PORT=<puerto>
+image-run: ## Arranca la imagen en segundo plano (puerto IMAGE_PORT, por defecto 3334)
+	@if [ ! -f $(BACKEND)/.env ]; then \
+		echo "❌ Falta $(BACKEND)/.env. Ejecuta primero: make setup"; exit 1; \
+	fi
+	@echo "🚀 Arrancando $(IMAGE_CONTAINER) en http://localhost:$(IMAGE_PORT)..."
+	@docker run -d --name $(IMAGE_CONTAINER) \
+		--add-host=host.docker.internal:host-gateway \
+		-p $(IMAGE_PORT):3333 \
+		--env-file $(BACKEND)/.env \
+		-e HOST=0.0.0.0 \
+		-e DB_HOST=host.docker.internal \
+		-e APP_URL=http://localhost:$(IMAGE_PORT) \
+		$(IMAGE_TAG)
+	@curl -s http://localhost:$(IMAGE_PORT)/
+
+image-stop: ## Para y borra el contenedor de la imagen
+	@echo "🛑 Parando y borrando $(IMAGE_CONTAINER)..."
+	@docker rm -f $(IMAGE_CONTAINER)
+
+# ---------------------------------------------------------------------------
+# integración continua (.github/workflows/)
+# ---------------------------------------------------------------------------
+
+# actionlint desde su imagen oficial: no hay que instalar nada, y la versión es
+# la misma en tu máquina y en el trabajo lint-workflows de ci.yml. La raíz se
+# monta en solo lectura: actionlint lee .github/workflows/ y no escribe nada.
+ACTIONLINT_IMAGE := rhysd/actionlint:1.7.12
+
+ci-lint: ## Valida los workflows de .github/workflows/ con actionlint (Docker)
+	@echo "🔎 Validando .github/workflows/ con $(ACTIONLINT_IMAGE)..."
+	@docker run --rm -v "$(CURDIR):/repo:ro" --workdir /repo $(ACTIONLINT_IMAGE) -color
 
 # ---------------------------------------------------------------------------
 # start
