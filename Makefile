@@ -14,7 +14,7 @@ BACKEND  := backend
 FRONTEND := frontend
 
 .DEFAULT_GOAL := help
-.PHONY: test-unit test-e2e ui test-ui test-web hooks help setup start install env db-up db-down migrate seed db-readonly copia-produccion test image image-run image-stop clean
+.PHONY: test-unit test-e2e ui test-ui test-web hooks help setup start install env db-up db-down migrate seed db-readonly copia-produccion test image image-run image-stop ci-lint clean
 
 # La ayuda se genera a partir de los comentarios `## ...` de cada target, para
 # que no haya un segundo listado que mantener a mano y que pueda divergir.
@@ -67,9 +67,15 @@ env:
 
 # `--wait` bloquea hasta que los dos healthchecks pasan: la imagen crea la base
 # la primera vez y no acepta conexiones mientras tanto.
+# En GitHub Actions (`CI=true`) la base de pruebas ya la aporta el servicio del
+# workflow en el 54411; levantar `db-test` desde compose chocaría con ese puerto.
 db-up: ## Levanta las bases de desarrollo (54410) y de pruebas (54411)
-	@echo "🐘 Levantando PostgreSQL (db y db-test)..."
-	@docker compose up -d --wait db db-test
+	@if [ -n "$$CI" ]; then \
+		echo "🐘 CI: la base la aporta el servicio del workflow, no se levanta compose."; \
+	else \
+		echo "🐘 Levantando PostgreSQL (db y db-test)..."; \
+		docker compose up -d --wait db db-test; \
+	fi
 
 # Sin `-v`: el volumen de desarrollo se conserva. La de pruebas es tmpfs y se vacía sola.
 db-down: ## Para las bases (la de desarrollo conserva sus datos)
@@ -228,6 +234,15 @@ image-run: ## Arranca la imagen en segundo plano (puerto IMAGE_PORT, 3334 por de
 image-stop: ## Para y elimina el contenedor flowsync-api-local
 	@docker rm -f flowsync-api-local >/dev/null 2>&1 || true
 	@echo "🛑 flowsync-api-local parado y eliminado."
+
+# ---------------------------------------------------------------------------
+# ci-lint — valida los workflows de .github/workflows con actionlint
+# ---------------------------------------------------------------------------
+
+# Imagen oficial por Docker: no se instala actionlint en local. Se monta el
+# repositorio entero porque actionlint busca `.github/workflows` desde la raíz.
+ci-lint: ## Valida los workflows de GitHub Actions (actionlint por Docker)
+	@docker run --rm -v "$(CURDIR)":/repo -w /repo rhysd/actionlint:1.7.12 -color
 
 # ---------------------------------------------------------------------------
 # clean
