@@ -14,7 +14,7 @@ BACKEND  := backend
 FRONTEND := frontend
 
 .DEFAULT_GOAL := help
-.PHONY: test-unit test-e2e ui test-ui test-web hooks help setup start install env db-up db-down migrate seed db-readonly copia-produccion test clean
+.PHONY: test-unit test-e2e ui test-ui test-web hooks help setup start install env db-up db-down migrate seed db-readonly copia-produccion test clean image image-run image-stop ci-lint
 
 # La ayuda se genera a partir de los comentarios `## ...` de cada target, para
 # que no haya un segundo listado que mantener a mano y que pueda divergir.
@@ -195,6 +195,43 @@ start: db-up ## Levanta las bases, el backend y el frontend
 	( cd $(FRONTEND) && npm run dev; \
 	  echo ""; echo "⚠️  El frontend se ha parado. Cerrando el backend."; kill -INT 0 ) & \
 	wait
+
+# ---------------------------------------------------------------------------
+# imagen Docker del backend (backend/Dockerfile)
+# ---------------------------------------------------------------------------
+
+IMAGE_PORT ?= 3334
+
+image: ## Construye la imagen del backend: flowsync-api:local
+	@docker build -t flowsync-api:local $(BACKEND)
+
+# Dentro del contenedor localhost es el propio contenedor: HOST=0.0.0.0 para
+# que escuche hacia fuera y DB_HOST=host.docker.internal para llegar a la base
+# del host. APP_URL se fuerza porque Docker no expande el ${HOST}:${PORT} que
+# usa .env. Los -e van después de --env-file y le ganan.
+image-run: ## Arranca la imagen en segundo plano (puerto IMAGE_PORT, 3334 por defecto)
+	@docker run -d --name flowsync-api-local \
+		-p $(IMAGE_PORT):3333 \
+		--add-host=host.docker.internal:host-gateway \
+		--env-file $(BACKEND)/.env \
+		-e HOST=0.0.0.0 \
+		-e DB_HOST=host.docker.internal \
+		-e APP_URL=http://localhost:$(IMAGE_PORT) \
+		flowsync-api:local
+	@sleep 3
+	@curl -s http://localhost:$(IMAGE_PORT)/
+
+image-stop: ## Para y borra el contenedor flowsync-api-local
+	@docker rm -f flowsync-api-local
+
+# ---------------------------------------------------------------------------
+# integración continua
+# ---------------------------------------------------------------------------
+
+# actionlint corre desde su imagen oficial: no se instala nada. Monta la raíz del
+# repo y, sin argumentos, valida todo lo de .github/workflows/.
+ci-lint: ## Valida los workflows de .github/workflows/ con actionlint (Docker)
+	@docker run --rm -v "$(CURDIR)":/repo -w /repo rhysd/actionlint:1.7.12 -color
 
 # ---------------------------------------------------------------------------
 # clean
