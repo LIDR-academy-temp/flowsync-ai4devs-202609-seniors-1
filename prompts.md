@@ -359,3 +359,77 @@ Además explicó que, como el trabajo lleva `NODE_ENV: test`, el paso de `migrat
 #### Estado
 
 Parte B cerrada: `make ci-lint` en silencio con código 0, y el camino de CI del trabajo `test` probado en local con un PostgreSQL suelto en el 54411. Lo que no se ha visto es el workflow corriendo en GitHub.
+
+---
+
+## Prompt 5 — Parte C: las tres líneas
+
+**Modelo:** Sonnet 5.5 (`claude-sonnet-5-5`)
+**Herramienta:** Claude Code
+
+```
+Parte C del Módulo 13 (README.md de la raíz). Reescribe HALLAZGOS.md: la plantilla que trae es de otro módulo. Deja tres apartados con las tres preguntas de este módulo y una sola línea por punto, con lo que medí, no con lo que supones:
+1. Cuánto pesa la imagen y qué tuvo que escribir el Dockerfile que mi máquina daba por hecho.
+2. Qué reclamó el contenedor al arrancar sin variables: la lista literal, cuántas son, y cuáles son secreto (su conocimiento da acceso) y cuáles configuración.
+3. Qué NO comprueba el pipeline: una lista corta y concreta de lo que ninguno de los cinco trabajos de ci.yml afirma.
+Lo que medí (los comandos los corrí yo):
+- docker images flowsync-api:local: DISK USAGE 432MB, CONTENT SIZE 100MB. Dentro, /app ocupa 116,5 MB y /app/node_modules 115,4 MB.
+- Mi Mac tiene Node v25.9.0; la imagen lleva NODE_VERSION=24.23.0.
+- En la imagen final están /app/tests (los *.spec.js compilados) y, pese a npm ci --omit=dev, typescript, @adonisjs/assembler y @japa/runner, que llegan como dependencias de @adonisjs/auth y de @japa/api-client. eslint y prettier no están. No hay ningún .env ni ningún .ts.
+- docker run --rm flowsync-api:local, sin variables, dijo literalmente:
+ℹ EnvValidationException: Validation failed for one or more environment variables
+◉ - Missing environment variable "NODE_ENV"
+- Missing environment variable "PORT"
+- Missing environment variable "HOST"
+- Missing environment variable "LOG_LEVEL"
+- Missing environment variable "APP_KEY"
+- Missing environment variable "APP_URL"
+- Missing environment variable "SESSION_DRIVER"
+- Missing environment variable "DB_HOST"
+- Missing environment variable "DB_PORT"
+- Missing environment variable "DB_USER"
+- Missing environment variable "DB_PASSWORD"
+- Missing environment variable "DB_DATABASE"
+- backend/.env tiene 14 variables: esas 12 más TZ y DB_RO_PASSWORD.
+- make image-run respondió {"hello":"world"} después de la corrección del bucle de espera, y un POST /api/v1/auth/login con un usuario inventado devolvió "Invalid user credentials": el contenedor llegó a la base de desarrollo.
+- make ci-lint salió con exit=0 tanto con el conflicto entre make test y compose en el 54411 dentro de ci.yml como después de arreglarlo.
+- La simulación local del trabajo test (un PostgreSQL suelto en el 54411 y DB_EXTERNA=true NODE_ENV=test make test) dio 69 passed (69). ci.yml todavía no ha corrido en GitHub.
+Restricciones:
+- Toca solo HALLAZGOS.md.
+- No ejecutes Docker ni make.
+- Commitea en pipeline-dmartinezn, sin push ni pull request.
+- Enséñame el archivo completo.
+```
+
+**Qué salió:** a la primera. Tres apartados con una línea larga cada uno, todo sacado de las mediciones del prompt, más tres puntos del apartado 3 que añadió por su cuenta.
+
+### Respuesta
+
+#### Qué se hizo
+
+Leyó el `HALLAZGOS.md` de la plantilla y la Parte C del `README.md`, y reescribió el archivo entero. Commit `106ab40` `docs: HALLAZGOS.md del módulo 13 (imagen, variables que reclama el contenedor, límites del pipeline)`: solo `HALLAZGOS.md`, +6 / −19. No ejecutó Docker ni make.
+
+#### Decisiones que declaró
+
+| Decisión | Detalle |
+|---|---|
+| Una línea por punto | Cada viñeta es una sola línea, aunque larga |
+| `DB_RO_PASSWORD` | Es secreto, pero queda fuera de las 12 porque la aplicación no la valida |
+| `DB_USER` | Configuración. Si el criterio es más estricto, pasaría a secreto y el recuento a 3 y 9 |
+| Añadido en el apartado 3 | Que nada comprueba que la imagen esté libre de secretos y dependencias de desarrollo, que nada del frontend pasa por `ci.yml` y que el camino de compose nunca se ejercita en CI |
+
+#### Verificación contra la evidencia
+
+| Afirmación de `HALLAZGOS.md` | Evidencia | |
+|---|---|---|
+| 432 MB de disco, 100 MB de contenido, `/app` 116,5 MB, `node_modules` 115,4 MB | `docker images` y `du -sh` del Prompt 1 | ✔ |
+| Node v25.9.0 en el Mac, 24.23.0 en la imagen | `node -v` y `Config.Env` de la imagen | ✔ |
+| `tests/` y `typescript`, `@adonisjs/assembler`, `@japa/runner` dentro; sin `.env` ni `.ts` | Inspección del contenedor del Prompt 1 | ✔ |
+| 12 variables, 2 secreto (`APP_KEY`, `DB_PASSWORD`) y 10 configuración | Salida literal de `docker run --rm` y los `Env.schema.secret()` de `start/env.ts` | ✔ |
+| `.env` con 14, más `TZ` y `DB_RO_PASSWORD` | `grep -oE '^[A-Z_]+=' backend/.env` | ✔ |
+| `make ci-lint` con 0 con el choque dentro | Salida del Prompt 3 | ✔ |
+| 69 de 69 solo en simulación local, sin ejecución en GitHub | Simulación del Prompt 4 | ✔ |
+
+#### Estado
+
+Parte C cerrada. Si el pipeline llega a correr en el pull request, el apartado 3 se revisa con lo que pase allí.
