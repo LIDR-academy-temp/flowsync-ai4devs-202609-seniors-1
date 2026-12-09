@@ -14,7 +14,7 @@ BACKEND  := backend
 FRONTEND := frontend
 
 .DEFAULT_GOAL := help
-.PHONY: test-unit test-e2e ui test-ui test-web hooks help setup start install env db-up db-down migrate seed db-readonly copia-produccion test clean
+.PHONY: test-unit test-e2e ui test-ui test-web hooks help setup start install env db-up db-down migrate seed db-readonly copia-produccion test clean image image-run image-stop ci-lint
 
 # La ayuda se genera a partir de los comentarios `## ...` de cada target, para
 # que no haya un segundo listado que mantener a mano y que pueda divergir.
@@ -67,9 +67,19 @@ env:
 
 # `--wait` bloquea hasta que los dos healthchecks pasan: la imagen crea la base
 # la primera vez y no acepta conexiones mientras tanto.
+#
+# En CI (GitHub Actions exporta CI=true) no se levanta compose: la base de
+# pruebas la pone el propio runner como contenedor de servicio, en el mismo
+# puerto 54411 que espera backend/.env.test (ver .github/workflows/ci.yml), y
+# un `db-test` de compose chocaría con él por el puerto. Base de desarrollo en
+# CI no hay ninguna.
 db-up: ## Levanta las bases de desarrollo (54410) y de pruebas (54411)
+ifdef CI
+	@echo "🐘 CI: la base de pruebas la pone el runner como servicio; no se levanta compose."
+else
 	@echo "🐘 Levantando PostgreSQL (db y db-test)..."
 	@docker compose up -d --wait db db-test
+endif
 
 # Sin `-v`: el volumen de desarrollo se conserva. La de pruebas es tmpfs y se vacía sola.
 db-down: ## Para las bases (la de desarrollo conserva sus datos)
@@ -77,10 +87,12 @@ db-down: ## Para las bases (la de desarrollo conserva sus datos)
 
 # La de pruebas es efímera: tras un `db-down` está vacía y hay que migrarla otra
 # vez, por eso `test` también pasa por aquí. NODE_ENV=test hace que Adonis cargue
-# .env.test y apunte a db-test.
+# .env.test y apunte a db-test. En CI solo existe la de pruebas (ver `db-up`).
 migrate: db-up ## Migra las dos bases: desarrollo y pruebas
+ifndef CI
 	@echo "🗃️  Migrando la base de desarrollo..."
 	@cd $(BACKEND) && node ace migration:run
+endif
 	@echo "🗃️  Migrando la base de pruebas..."
 	@cd $(BACKEND) && NODE_ENV=test node ace migration:run
 
@@ -152,6 +164,78 @@ test-web: ## Corre el recorrido de navegador (Playwright; necesita la aplicació
 hooks: ## Activa los hooks de git del repo (pre-push: make test-ui); una vez por clon
 	@git config core.hooksPath .githooks
 	@echo "✅ Hooks activados (core.hooksPath = .githooks). Antes de cada push correrá: make test-ui"
+
+# ---------------------------------------------------------------------------
+# imagen de la API (backend/Dockerfile)
+# ---------------------------------------------------------------------------
+
+IMAGE           := flowsync-api:local
+IMAGE_CONTAINER := flowsync-api-local
+# Puerto del host. Por defecto 3334 para no chocar con `make start`, que ocupa
+# el 3333. Otro: make image-run IMAGE_PORT=<puerto>
+IMAGE_PORT      ?= 3334
+
+image: ## Construye la imagen de la API (flowsync-api:local)
+	@echo "🐳 Construyendo $(IMAGE) desde $(BACKEND)/Dockerfile..."
+	@docker build -t $(IMAGE) $(BACKEND)
+
+# La configuración entra aquí y no en la imagen: backend/.env como fichero de
+# entorno y, encima, lo que cambia por estar dentro de un contenedor:
+#   - HOST=0.0.0.0: con `localhost` el servidor solo escucharía dentro del
+#     contenedor y el puerto publicado no llegaría a nada.
+#   - DB_HOST=host.docker.internal: la base es el servicio `db` de compose,
+#     publicado en el host; `localhost` dentro del contenedor es el contenedor.
+#     `--add-host` crea ese nombre en Linux, donde Docker no lo da por defecto
+#     (en Docker Desktop ya existe y la opción no estorba).
+#   - APP_URL: `--env-file` no expande `${HOST}:${PORT}` como hace Adonis, y
+#     además la URL buena es la de fuera, con el puerto publicado.
+# Al final pregunta a la raíz del puerto. `--retry-connrefused` espera a que el
+# servidor termine de arrancar; sin `-f`, cualquier respuesta HTTP (también un
+# 404 en JSON) demuestra que la API está viva y contesta.
+image-run: ## Arranca la imagen en segundo plano en el puerto IMAGE_PORT (3334)
+	@if [ ! -f $(BACKEND)/.env ]; then \
+		echo "❌ Falta $(BACKEND)/.env. Ejecuta primero: make setup"; exit 1; \
+	fi
+	@if [ -n "$$(docker ps -aq -f name=^$(IMAGE_CONTAINER)$$)" ]; then \
+		echo "❌ Ya existe el contenedor $(IMAGE_CONTAINER). Páralo antes con: make image-stop"; exit 1; \
+	fi
+	@echo "🐳 Arrancando $(IMAGE) como $(IMAGE_CONTAINER) en http://localhost:$(IMAGE_PORT)..."
+	@docker run -d \
+		--name $(IMAGE_CONTAINER) \
+		-p $(IMAGE_PORT):3333 \
+		--env-file $(BACKEND)/.env \
+		-e HOST=0.0.0.0 \
+		-e DB_HOST=host.docker.internal \
+		-e APP_URL=http://localhost:$(IMAGE_PORT) \
+		--add-host=host.docker.internal:host-gateway \
+		$(IMAGE) >/dev/null
+	@echo "🔎 Consultando http://localhost:$(IMAGE_PORT)/ ..."
+	@curl -sS --retry 10 --retry-connrefused --retry-delay 1 http://localhost:$(IMAGE_PORT)/
+	@echo ""
+
+image-stop: ## Para y borra el contenedor de la imagen de la API
+	@if [ -z "$$(docker ps -aq -f name=^$(IMAGE_CONTAINER)$$)" ]; then \
+		echo "ℹ️  No hay ningún contenedor $(IMAGE_CONTAINER), nada que parar."; \
+	else \
+		echo "🛑 Parando y borrando $(IMAGE_CONTAINER)..."; \
+		docker stop $(IMAGE_CONTAINER) >/dev/null && docker rm $(IMAGE_CONTAINER) >/dev/null; \
+	fi
+
+# ---------------------------------------------------------------------------
+# pipeline (.github/workflows/)
+# ---------------------------------------------------------------------------
+
+# actionlint desde su imagen oficial, sin instalar nada: se monta la raíz del
+# repo en /repo y, sin argumentos, valida todo .github/workflows/ (la imagen
+# trae shellcheck, así que también revisa los `run:`). Es el mismo comando que
+# corre el trabajo `lint-workflows` de ci.yml.
+# MSYS_NO_PATHCONV=1 no hace nada fuera de Git Bash; dentro, evita que convierta
+# `/repo` en una ruta de Windows antes de que llegue a Docker.
+ACTIONLINT := rhysd/actionlint:1.7.12
+
+ci-lint: ## Valida los workflows de .github/workflows/ con actionlint (Docker)
+	@echo "🔍 Validando los workflows con actionlint ($(ACTIONLINT))..."
+	@MSYS_NO_PATHCONV=1 docker run --rm -v "$(CURDIR)":/repo --workdir /repo $(ACTIONLINT) -color
 
 # ---------------------------------------------------------------------------
 # start

@@ -1,0 +1,16 @@
+# Lo que no entra en el contexto de `docker build` (ver backend/Dockerfile).
+
+# Se generan dentro de la imagen: las dependencias con `npm ci` y la compilación
+# con `npm run build`. Copiar las locales pisaría las de la imagen y, en el caso
+# de node_modules, metería binarios de otro sistema operativo.
+node_modules
+build
+tmp
+
+# Ningún archivo de entorno: la configuración entra al arrancar el contenedor
+# (`--env-file`), nunca dentro de la imagen. Incluye .env.example y .env.test,
+# que tampoco pintan nada en producción.
+.env
+.env.*
+**/.env
+**/.env.*
