@@ -484,3 +484,52 @@ Detente al finalizar. La validación experimental del pipeline la realizaré per
 ```
 
 **Qué salió:** `ci.yml` con los cinco trabajos y acciones fijadas a SHA resueltos con `git ls-remote` y la API de GitHub; `make test` sigue siendo el punto de entrada gracias a `CI=true` en `db-up`/`migrate`, y se añadió `make ci-lint`. Sin ejecutar actionlint (lo hace el alumno).
+
+## Prompt 4
+
+**Modelo:** Claude Opus 5.5 (`claude-opus-5-5`)
+**Herramienta:** Claude Code (CLI)
+
+```
+He ejecutado personalmente make ci-lint y ha fallado con la siguiente salida:
+
+🔎 Validando los workflows con actionlint 1.7.12...
+
+Unable to find image 'rhysd/actionlint:1.7.12' locally
+
+docker: error getting credentials - err: exec: "docker-credential-desktop": executable file not found in $PATH, out: ``
+
+Run 'docker run --help' for more information
+
+make: *** [ci-lint] Error 127
+
+El código de salida de make ha sido 2.
+
+Actualmente utilizamos Colima sobre macOS ARM64, no Docker Desktop.
+
+Necesito que diagnostiques y soluciones exclusivamente este problema del entorno local.
+
+- Comprueba el contexto Docker activo.
+- Comprueba la configuración efectiva del cliente Docker, incluyendo DOCKER_CONFIG si está definido.
+- Comprueba si existe una referencia obsoleta a docker-credential-desktop mediante credsStore o credHelpers.
+- Comprueba qué gestores de credenciales están instalados y disponibles.
+- Antes de modificar cualquier archivo de configuración, crea una copia de seguridad.
+- Aplica la solución mínima necesaria, manteniendo las credenciales existentes y evitando comprometer su seguridad.
+- No muestres tokens, contraseñas ni información de autenticación.
+- No elimines toda la configuración de Docker.
+- No reinstales Docker Desktop.
+- No cambies el contexto de Colima.
+- No detengas las bases de datos.
+- No modifiques el Makefile, el Dockerfile ni ci.yml.
+- Comprueba que puedes descargar la imagen pública rhysd/actionlint:1.7.12 mediante docker pull.
+
+No ejecutes make ci-lint ni actionlint. Repetiré personalmente la validación para conservar el resultado experimental.
+
+Registra este incidente y el prompt en prompts.md siguiendo las convenciones del repositorio. Este problema corresponde al entorno local, no a una corrección del pipeline.
+
+Al finalizar, explica la causa exacta, la solución aplicada, la ubicación de la copia de seguridad y el resultado de la descarga de la imagen.
+
+Detente después de resolver el problema.
+```
+
+**Qué salió:** incidente del entorno local, no del pipeline. `~/.docker/config.json` conservaba `"credsStore": "desktop"` de un Docker Desktop ya desinstalado; los enlaces `/usr/local/bin/docker-credential-desktop` y `docker-credential-osxkeychain` apuntaban a `/Applications/Docker.app`, que no existe, y `auths` estaba vacío. Con copia previa (`~/.docker/config.json.bak-20261209-223440`) se quitó solo `credsStore`; el contexto sigue en `colima-otp`. `docker pull rhysd/actionlint:1.7.12` descarga la imagen arm64 con digest `sha256:b1934ee5…9315667`, el mismo publicado en Docker Hub. No se ejecutó `make ci-lint`. Sin cambios en Makefile, Dockerfile ni ci.yml.
