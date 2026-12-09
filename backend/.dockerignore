@@ -1,0 +1,10 @@
+# Lo que no entra en el contexto de construcción de la imagen (backend/Dockerfile).
+# Las dependencias y la compilación se rehacen dentro de la imagen; los .env no
+# viajan nunca: la configuración entra al arrancar el contenedor.
+node_modules
+build
+tmp
+.env
+.env.*
+**/.env
+**/.env.*
