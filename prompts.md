@@ -276,3 +276,211 @@ Detente después de implementar y documentar esta parte. No realices las pruebas
 ```
 
 **Qué salió:** Dockerfile de dos etapas sobre `node:24-alpine`, `.dockerignore` y `make image` / `image-run` / `image-stop`; sin construir ni arrancar la imagen (lo hace el alumno). Se comprobó en una copia del contexto, sin Docker, que `npm run build` compila sin `.env`.
+
+## Prompt 3
+
+**Modelo:** Claude Opus 5.5 (`claude-opus-5-5`)
+**Herramienta:** Claude Code (CLI)
+
+```
+Continuamos con la parte B del módulo 13 de FlowSync, trabajando sobre pipeline-dslo.
+
+### 1. Resultados experimentales de la parte A
+
+He ejecutado personalmente las comprobaciones del ejercicio. Estos son los resultados reales:
+
+- make image ha construido correctamente la imagen a la primera.
+- Identificador de imagen: 5da724e2410f.
+- Espacio en disco: 382 MB.
+- Content size: 81 MB.
+- Etapa de construcción: 525 paquetes instalados.
+- Etapa de producción: 392 paquetes instalados.
+- make image-run devuelve {"hello":"world"}.
+- El usuario del contenedor es node, UID 1000 y GID 1000.
+- make image-stop ha eliminado correctamente el contenedor.
+- No se ha necesitado ningún prompt de corrección.
+
+El arranque sin variables ha producido literalmente:
+
+EnvValidationException: Validation failed for one or more environment variables
+
+- Missing environment variable "NODE_ENV"
+- Missing environment variable "PORT"
+- Missing environment variable "HOST"
+- Missing environment variable "LOG_LEVEL"
+- Missing environment variable "APP_KEY"
+- Missing environment variable "APP_URL"
+- Missing environment variable "SESSION_DRIVER"
+- Missing environment variable "DB_HOST"
+- Missing environment variable "DB_PORT"
+- Missing environment variable "DB_USER"
+- Missing environment variable "DB_PASSWORD"
+- Missing environment variable "DB_DATABASE"
+
+⁃ at new EnvValidator (node_modules/@adonisjs/env/build/index.js:127:17)
+⁃ at Env.rules (node_modules/@adonisjs/env/build/index.js:221:10)
+⁃ at Env.create (node_modules/@adonisjs/env/build/index.js:205:23)
+⁃ (async file://start/env.js:2:16)
+
+Otros hallazgos:
+
+- La construcción reporta 20 vulnerabilidades con todas las dependencias: 16 moderadas, 2 altas y 2 críticas.
+- La instalación de producción reporta 10 vulnerabilidades: 7 moderadas, 1 alta y 2 críticas.
+- Docker utiliza el constructor clásico, que está deprecado, porque Buildx no está disponible.
+- La API arranca, pero AdonisJS registra un EACCES al intentar escribir /app/.adonisjs/server/routes.d.ts.
+- La posible causa es que estamos arrancando con la configuración de desarrollo y un usuario sin privilegios sobre archivos propiedad de root. No se ha confirmado esta hipótesis.
+- La imagen contiene un directorio tests procedente de la compilación.
+- La respuesta de la raíz no garantiza que exista conectividad efectiva con PostgreSQL.
+
+Conserva estos resultados como contexto para la futura elaboración de HALLAZGOS.md. No corrijas estos problemas ni modifiques la imagen de la parte A.
+
+### 2. Objetivo de la parte B
+
+Crea .github/workflows/ci.yml y añade el objetivo ci-lint al Makefile de la raíz.
+
+Lee previamente los workflows existentes, el Makefile, backend/start/env.ts, backend/.env.test, compose.yaml y la configuración de pruebas.
+
+Respeta las convenciones del repositorio y utiliza comentarios en castellano que expliquen el propósito y los límites de cada trabajo.
+
+El workflow debe contener exactamente cinco trabajos.
+
+### 3. Trabajo test
+
+Pregunta: ¿La suite completa del backend funciona en una máquina limpia?
+
+Requisitos:
+
+- Utiliza un runner Linux de GitHub Actions.
+- Configura Node.js 24.
+- Instala las dependencias del backend mediante npm ci.
+- Configura la caché de npm utilizando el lockfile del backend.
+- Utiliza PostgreSQL como contenedor de servicio mediante pgvector/pgvector:pg17.
+- Publica el puerto 54411 del runner sobre el 5432 del contenedor.
+- Utiliza flowsync como usuario y contraseña de pruebas.
+- Utiliza flowsync_test como base de datos.
+- Configura un healthcheck que espere a que PostgreSQL esté disponible.
+- Declara las variables de entorno exigidas por backend/start/env.ts que no estén disponibles en backend/.env.test.
+- Utiliza valores exclusivamente de prueba, sin secretos reales.
+- Ejecuta exactamente make test.
+
+Presta especial atención a las dependencias transitivas del Makefile: test depende de migrate y migrate depende de db-up.
+
+El pipeline no debe intentar arrancar mediante Docker Compose otro PostgreSQL sobre el mismo puerto que el contenedor de servicio.
+
+Tampoco debe intentar migrar una base de desarrollo inexistente en el runner.
+
+Analiza cómo resolver esta incompatibilidad con la modificación mínima del Makefile, manteniendo el comportamiento local existente y conservando make test como punto de entrada tanto en local como en CI.
+
+No sustituyas make test por llamadas directas a node ace desde el workflow.
+
+Publica en GITHUB_STEP_SUMMARY el resultado y el recuento real de pruebas ejecutadas, correctas y fallidas, incluso si la suite falla.
+
+No codifiques el número 69 como resultado fijo: ese número corresponde exclusivamente a nuestra línea base local.
+
+Asegúrate de que capturar la salida de las pruebas no oculte su código de error.
+
+### 4. Trabajo image
+
+Pregunta: ¿Podemos fabricar la imagen desde cero?
+
+- Ejecuta make image en una máquina limpia.
+- No arranques el contenedor.
+- Incluye un comentario explícito indicando que este trabajo demuestra que la imagen se puede construir, pero no garantiza su arranque, funcionamiento, conectividad con PostgreSQL ni seguridad.
+
+### 5. Trabajo lint-workflows
+
+Pregunta: ¿Son válidos los archivos de GitHub Actions?
+
+Añade al Makefile un objetivo ci-lint que:
+
+- Utilice la imagen oficial rhysd/actionlint:1.7.12.
+- Monte la raíz del repositorio dentro del contenedor.
+- Valide todos los workflows de .github/workflows/.
+- Utilice la opción -color.
+- Propague el código de salida del validador.
+- No requiera instalar actionlint localmente.
+
+Añade el objetivo a .PHONY y make help.
+
+El trabajo lint-workflows ejecutará exactamente make ci-lint.
+
+### 6. Trabajo infra-plan
+
+Pregunta: ¿Qué cambiaría en la infraestructura si se fusionase este cambio?
+
+- Solo debe ejecutarse en pull requests que modifiquen archivos bajo .railway/**.
+- Solo debe ejecutarse cuando el pull request proceda del propio repositorio, nunca de un fork.
+- Utiliza la acción oficial railwayapp/config en su versión v1.2.0.
+- Fija la acción a su SHA completo de commit, resuelto mediante una consulta real a GitHub.
+- Utiliza command: plan.
+- Referencia el token mediante el secreto RAILWAY_TOKEN.
+- Configura únicamente los permisos necesarios para publicar el plan como comentario del pull request.
+- Verifica los parámetros reales de la acción consultando su action.yml o documentación oficial.
+
+No inventes parámetros de la acción ni utilices pull_request_target para ejecutar código no confiable con acceso a secretos.
+
+### 7. Trabajo infra-apply
+
+Pregunta: ¿Podemos aplicar el cambio de infraestructura aprobado?
+
+- Utiliza la misma acción oficial railwayapp/config v1.2.0, fijada a su SHA completo.
+- Utiliza command: apply.
+- Solo debe ejecutarse cuando se cierre un pull request que realmente haya sido fusionado.
+- Comprueba que modifica .railway/** y que procede del propio repositorio.
+- Utiliza el secreto RAILWAY_TOKEN.
+- Garantiza que se trabaja sobre el cambio efectivamente fusionado, no sobre una referencia obsoleta del pull request.
+- Declara los permisos mínimos necesarios.
+- Nunca ejecutes una aplicación de infraestructura como consecuencia de un push ordinario.
+
+### 8. Reglas generales del workflow
+
+- Exactamente cinco trabajos: test, image, lint-workflows, infra-plan e infra-apply.
+- Permisos mínimos declarados individualmente por trabajo.
+- Nunca utilices write-all.
+- Fija todas las acciones externas utilizadas en ci.yml a su SHA completo de 40 caracteres.
+- Añade junto a cada SHA un comentario con la versión correspondiente.
+- Resuelve los SHA consultando realmente los repositorios oficiales por red. No los inventes ni utilices valores de memoria.
+- Los trabajos test, image y lint-workflows deben ejecutarse en paralelo.
+- Configura concurrency para cancelar ejecuciones anteriores cuando llegue otro push a la misma rama o pull request.
+- Asegúrate de que la configuración de concurrency no cancele inadvertidamente una aplicación de infraestructura en curso.
+- Contempla los eventos de apertura, actualización, reapertura y cierre de pull requests según corresponda.
+- Evita ejecutar trabajos innecesarios cuando se cierre un pull request sin fusionarlo.
+- Utiliza timeout-minutes razonables.
+- No modifiques los workflows existentes.
+
+### 9. Restricciones
+
+- Realiza una sola pasada de implementación.
+- No ejecutes todavía make ci-lint ni actionlint. Lo ejecutaré personalmente para conservar el resultado original.
+- No crees la carpeta .railway ni archivos de infraestructura.
+- No solicites ningún plan real a Railway.
+- No ejecutes ninguna acción de despliegue.
+- No crees cuentas ni configures secretos.
+- No modifiques el Dockerfile ni el .dockerignore.
+- No corrijas las vulnerabilidades detectadas.
+- No modifiques el código de aplicación, los tests ni las dependencias.
+- No hagas push ni abras pull requests.
+- Si no puedes verificar algún SHA o parámetro de una acción, informa del bloqueo sin inventar información.
+
+### 10. Documentación y entrega de esta fase
+
+Registra íntegramente este prompt en prompts.md siguiendo la plantilla existente, indicando el modelo y herramienta realmente utilizados.
+
+Realiza el commit siguiendo las instrucciones y hooks del repositorio.
+
+Al finalizar, proporciona:
+
+1. Contenido completo de ci.yml.
+2. Cambios realizados en el Makefile.
+3. Explicación de cómo has resuelto la incompatibilidad entre make test, Docker Compose y el servicio PostgreSQL de GitHub Actions.
+4. Tabla de acciones utilizadas, versiones, SHA completos y fuentes consultadas para verificarlos.
+5. Condiciones de ejecución de los cinco trabajos.
+6. Qué garantiza y qué no garantiza cada trabajo.
+7. Decisiones adicionales tomadas por tu cuenta.
+8. Posibles problemas pendientes.
+9. Estado de Git y commit realizado.
+
+Detente al finalizar. La validación experimental del pipeline la realizaré personalmente.
+```
+
+**Qué salió:** `ci.yml` con los cinco trabajos y acciones fijadas a SHA resueltos con `git ls-remote` y la API de GitHub; `make test` sigue siendo el punto de entrada gracias a `CI=true` en `db-up`/`migrate`, y se añadió `make ci-lint`. Sin ejecutar actionlint (lo hace el alumno).

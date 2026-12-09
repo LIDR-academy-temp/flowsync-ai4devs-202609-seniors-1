@@ -14,7 +14,7 @@ BACKEND  := backend
 FRONTEND := frontend
 
 .DEFAULT_GOAL := help
-.PHONY: test-unit test-e2e ui test-ui test-web hooks help setup start install env db-up db-down migrate seed db-readonly copia-produccion test image image-run image-stop clean
+.PHONY: test-unit test-e2e ui test-ui test-web hooks help setup start install env db-up db-down migrate seed db-readonly copia-produccion test image image-run image-stop ci-lint clean
 
 # La ayuda se genera a partir de los comentarios `## ...` de cada target, para
 # que no haya un segundo listado que mantener a mano y que pueda divergir.
@@ -67,9 +67,19 @@ env:
 
 # `--wait` bloquea hasta que los dos healthchecks pasan: la imagen crea la base
 # la primera vez y no acepta conexiones mientras tanto.
+#
+# En CI (GitHub Actions exporta CI=true) la base de pruebas ya la ha levantado el
+# runner como contenedor de servicio en el 54411, sano antes del primer paso, y
+# no hay base de desarrollo. Levantar compose ahí chocaría por el puerto, así que
+# `db-up` no hace nada y `migrate` solo migra la de pruebas. En local, CI no está
+# definida y todo sigue igual: `make test` es el mismo punto de entrada en los dos.
 db-up: ## Levanta las bases de desarrollo (54410) y de pruebas (54411)
+ifeq ($(CI),true)
+	@echo "🐘 CI: PostgreSQL de pruebas lo pone el runner (servicio en 54411); no se usa compose."
+else
 	@echo "🐘 Levantando PostgreSQL (db y db-test)..."
 	@docker compose up -d --wait db db-test
+endif
 
 # Sin `-v`: el volumen de desarrollo se conserva. La de pruebas es tmpfs y se vacía sola.
 db-down: ## Para las bases (la de desarrollo conserva sus datos)
@@ -79,8 +89,10 @@ db-down: ## Para las bases (la de desarrollo conserva sus datos)
 # vez, por eso `test` también pasa por aquí. NODE_ENV=test hace que Adonis cargue
 # .env.test y apunte a db-test.
 migrate: db-up ## Migra las dos bases: desarrollo y pruebas
+ifneq ($(CI),true)
 	@echo "🗃️  Migrando la base de desarrollo..."
 	@cd $(BACKEND) && node ace migration:run
+endif
 	@echo "🗃️  Migrando la base de pruebas..."
 	@cd $(BACKEND) && NODE_ENV=test node ace migration:run
 
@@ -248,6 +260,19 @@ image-run: ## Arranca la imagen en segundo plano (puerto IMAGE_PORT, 3334 por de
 image-stop: ## Para y elimina el contenedor de la imagen
 	@echo "🛑 Parando y eliminando $(IMAGE_CONTAINER)..."
 	@docker rm -f $(IMAGE_CONTAINER) >/dev/null
+
+# ---------------------------------------------------------------------------
+# CI: validación de los workflows de GitHub Actions
+# ---------------------------------------------------------------------------
+
+# actionlint desde su imagen oficial, con la versión fijada: no hay que
+# instalarlo en local y en CI corre exactamente lo mismo. Monta la raíz del repo
+# y, sin argumentos, revisa todos los ficheros de .github/workflows/ (incluido el
+# shell de cada `run:`, con el shellcheck que trae la imagen). El código de
+# salida es el de actionlint: si encuentra algo, `make` falla.
+ci-lint: ## Valida los workflows de .github/workflows/ con actionlint (en Docker)
+	@echo "🔎 Validando los workflows con actionlint 1.7.12..."
+	@docker run --rm -v "$(CURDIR)":/repo --workdir /repo rhysd/actionlint:1.7.12 -color
 
 # ---------------------------------------------------------------------------
 # clean
