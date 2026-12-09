@@ -533,3 +533,192 @@ Detente después de resolver el problema.
 ```
 
 **Qué salió:** incidente del entorno local, no del pipeline. `~/.docker/config.json` conservaba `"credsStore": "desktop"` de un Docker Desktop ya desinstalado; los enlaces `/usr/local/bin/docker-credential-desktop` y `docker-credential-osxkeychain` apuntaban a `/Applications/Docker.app`, que no existe, y `auths` estaba vacío. Con copia previa (`~/.docker/config.json.bak-20261209-223440`) se quitó solo `credsStore`; el contexto sigue en `colima-otp`. `docker pull rhysd/actionlint:1.7.12` descarga la imagen arm64 con digest `sha256:b1934ee5…9315667`, el mismo publicado en Docker Hub. No se ejecutó `make ci-lint`. Sin cambios en Makefile, Dockerfile ni ci.yml.
+
+## Prompt 5
+
+**Modelo:** Claude Opus 5.5 (`claude-opus-5-5`)
+**Herramienta:** Claude Code (CLI)
+
+```
+Continuamos con la fase final del módulo 13 de FlowSync sobre la rama pipeline-dslo.
+
+La parte A y la parte B están completadas.
+
+He ejecutado personalmente make ci-lint por segunda vez, después de solucionar el problema local del gestor de credenciales de Docker.
+
+El resultado literal ha sido:
+
+🔎 Validando los workflows con actionlint 1.7.12...
+
+No ha habido mensajes adicionales del validador.
+
+El código de salida ha sido 0.
+
+Por tanto, todos los workflows han superado la validación estática de actionlint. No ha sido necesario modificar el pipeline para conseguirlo.
+
+### 1. HALLAZGOS.md
+
+Crea HALLAZGOS.md en la raíz del repositorio, respetando los tres apartados exigidos por el ejercicio.
+
+Redáctalo en castellano, en primera persona, con un estilo natural, técnico y conciso. Debe parecer el registro de un desarrollador que ha realizado el ejercicio, no un informe corporativo.
+
+Utiliza exclusivamente resultados reales obtenidos durante esta sesión.
+
+#### Primer apartado: tamaño de la imagen y qué daba por supuesto mi máquina
+
+Incluye:
+
+- Imagen flowsync-api:local.
+- Identificador 5da724e2410f.
+- 382 MB de espacio en disco.
+- 81 MB de content size.
+- Node 24 sobre Alpine en dos etapas.
+- 525 paquetes instalados durante la construcción y 392 en producción.
+- Necesidad de declarar explícitamente el entorno de ejecución, instalar las dependencias y compilar TypeScript mediante npm run build.
+- No fue necesario instalar paquetes adicionales del sistema operativo.
+- El usuario de ejecución es node, UID 1000.
+- La construcción y el arranque funcionaron a la primera.
+- El contenedor devolvió {"hello":"world"}.
+
+Menciona brevemente los hallazgos relevantes:
+
+- Docker utilizó el constructor clásico y avisó de su futura eliminación.
+- AdonisJS produjo un EACCES al intentar escribir /app/.adonisjs/server/routes.d.ts, aunque el servidor arrancó correctamente.
+- La posible relación entre el entorno de desarrollo y la propiedad de los archivos es una hipótesis, no una causa confirmada.
+- La imagen contiene tests compilados.
+
+#### Segundo apartado: variables obligatorias y secretos
+
+Conserva el mensaje literal completo obtenido al ejecutar docker run --rm flowsync-api:local, incluyendo la traza de error que te facilité en el prompt anterior.
+
+Las doce variables reclamadas fueron:
+
+- NODE_ENV
+- PORT
+- HOST
+- LOG_LEVEL
+- APP_KEY
+- APP_URL
+- SESSION_DRIVER
+- DB_HOST
+- DB_PORT
+- DB_USER
+- DB_PASSWORD
+- DB_DATABASE
+
+Clasifica APP_KEY y DB_PASSWORD como secretos.
+
+Clasifica las otras diez como configuración, aclarando que algunas pueden revelar información interna de la infraestructura sin constituir credenciales por sí mismas.
+
+Compara estos doce nombres con los existentes en backend/.env, sin mostrar ningún valor.
+
+No inventes variables reclamadas ni reconstruyas una salida distinta de la que obtuvimos.
+
+#### Tercer apartado: qué no comprueba el pipeline
+
+Explica brevemente los límites de los cinco trabajos implementados.
+
+Incluye como mínimo:
+
+- Los tests no garantizan la ausencia de errores fuera de los casos cubiertos.
+- La construcción de la imagen no garantiza que arranque ni que funcione correctamente.
+- La respuesta de la raíz de la API no demuestra conectividad efectiva con PostgreSQL.
+- No existe un análisis de vulnerabilidades de las dependencias ni de la imagen.
+- Durante npm ci se detectaron 20 vulnerabilidades en construcción y 10 en producción, incluyendo dos críticas en producción.
+- Actionlint valida estáticamente los workflows, pero no demuestra que su comportamiento real sea correcto.
+- No se ha ejecutado el pipeline completo en GitHub Actions.
+- No se han ejecutado infra-plan ni infra-apply.
+- No se ha comprobado el funcionamiento de Railway ni la disponibilidad de sus secretos.
+- No existen pruebas de funcionamiento posteriores a un despliegue.
+- Los trabajos de infraestructura tienen limitaciones de concurrencia y dependen de la disponibilidad del plan correspondiente.
+
+Registra también el incidente local:
+
+- La primera ejecución de make ci-lint falló porque Docker intentaba utilizar docker-credential-desktop, que no estaba disponible.
+- El error de Docker fue 127 y make devolvió 2.
+- Tras resolver el problema del entorno, make ci-lint terminó correctamente con código 0.
+- No fue necesario corregir el YAML.
+
+No conviertas estos hallazgos en una lista de funcionalidades que debamos implementar ahora.
+
+### 2. Auditoría final
+
+Comprueba, sin modificar la implementación existente:
+
+- Que backend/Dockerfile tiene dos etapas.
+- Que utiliza Node 24.
+- Que no contiene instrucciones ENV con valores definidos.
+- Que instala exclusivamente dependencias de producción en la etapa final.
+- Que ejecuta el servidor sin privilegios.
+- Que backend/.dockerignore excluye los archivos .env.
+- Que existen image, image-run, image-stop y ci-lint en el Makefile.
+- Que ci.yml contiene exactamente cinco trabajos con los nombres requeridos.
+- Que las acciones externas de ci.yml están fijadas a SHA completos y llevan su versión en un comentario.
+- Que los trabajos que requieren secretos están protegidos frente a pull requests de forks.
+- Que no existe una carpeta .railway creada como parte de nuestro ejercicio.
+- Que no se han añadido secretos al diff de Git.
+- Que no hemos modificado código de aplicación, tests ni dependencias.
+- Que el comportamiento local de make test se conserva.
+- Que prompts.md contiene todos los prompts realizados, íntegros, con el modelo y la herramienta correspondientes.
+
+Comprueba también si la implementación del filtrado de cambios, la concurrencia y las referencias de los pull requests presenta alguna limitación relevante. Documenta cualquier problema sin corregirlo automáticamente.
+
+### 3. Regresión final
+
+Ejecuta nuevamente make test utilizando Node 24 y comprueba que las 69 pruebas de la línea base continúan pasando.
+
+Esta ejecución es una comprobación final de regresión, no debe sustituir los resultados originales del ejercicio.
+
+Si alguna prueba falla, conserva el resultado y comunícalo. No modifiques código ni tests para conseguir que pasen.
+
+### 4. Preparación de la entrega
+
+Registra este prompt íntegro en prompts.md siguiendo la plantilla existente.
+
+Realiza el commit de la documentación mediante las instrucciones y hooks del repositorio.
+
+Comprueba el diff completo entre upstream/s13/start y pipeline-dslo.
+
+Prepara un título y una descripción para el pull request que resuman:
+
+- Implementación de la imagen Docker.
+- Implementación del pipeline.
+- Resultados experimentales.
+- Incidencias y limitaciones.
+- Validaciones realizadas.
+- Validaciones no realizadas.
+
+Verifica que el destino previsto del pull request es el repositorio de nuestra cohorte LIDR-academy-temp/flowsync-ai4devs-202609-seniors-1 y la rama base s13/start.
+
+### 5. Restricciones
+
+- No hagas push todavía.
+- No abras el pull request todavía.
+- No modifiques el Dockerfile ni el pipeline.
+- No corrijas las vulnerabilidades.
+- No corrijas el EACCES de AdonisJS.
+- No alteres los resultados experimentales.
+- No desactives hooks.
+- No crees infraestructura.
+- No ejecutes Railway.
+- No despliegues nada.
+- No inventes resultados.
+
+### 6. Informe final
+
+Devuélveme:
+
+1. Contenido completo de HALLAZGOS.md.
+2. Resultado de la auditoría.
+3. Resultado de la última ejecución de make test.
+4. Archivos modificados respecto a la rama de partida.
+5. Historial de commits.
+6. Estado de prompts.md.
+7. Título y descripción propuestos para el pull request.
+8. Problemas pendientes o limitaciones.
+9. Confirmación de si estamos preparados para entregar.
+
+Detente al finalizar y espera mi autorización para publicar los cambios.
+```
+
+**Qué salió:** HALLAZGOS.md con los tres apartados y solo datos medidos; auditoría limpia; regresión de `make test` con Node 24 en 69/69. Se detectó que el README del ejercicio nombra `LIDR-academy/…` como destino, pero ese repositorio no resuelve y el padre real del fork es `LIDR-academy-temp/flowsync-ai4devs-202609-seniors-1`.
