@@ -14,7 +14,7 @@ BACKEND  := backend
 FRONTEND := frontend
 
 .DEFAULT_GOAL := help
-.PHONY: test-unit test-e2e ui test-ui test-web hooks help setup start install env db-up db-down migrate seed db-readonly copia-produccion test clean
+.PHONY: test-unit test-e2e ui test-ui test-web hooks help setup start install env db-up db-down migrate seed db-readonly copia-produccion test clean image image-run image-stop ci-lint
 
 # La ayuda se genera a partir de los comentarios `## ...` de cada target, para
 # que no haya un segundo listado que mantener a mano y que pueda divergir.
@@ -152,6 +152,55 @@ test-web: ## Corre el recorrido de navegador (Playwright; necesita la aplicació
 hooks: ## Activa los hooks de git del repo (pre-push: make test-ui); una vez por clon
 	@git config core.hooksPath .githooks
 	@echo "✅ Hooks activados (core.hooksPath = .githooks). Antes de cada push correrá: make test-ui"
+
+# ---------------------------------------------------------------------------
+# imagen de la API (backend/Dockerfile)
+# ---------------------------------------------------------------------------
+
+IMAGE           := flowsync-api:local
+IMAGE_CONTAINER := flowsync-api-local
+IMAGE_PORT      ?= 3334
+
+image: ## Construye la imagen de la API (flowsync-api:local)
+	@docker build -t $(IMAGE) $(BACKEND)
+
+# La configuración entra en tiempo de ejecución: backend/.env como fichero de
+# entorno y, encima, tres valores forzados (`-e` pisa a `--env-file`):
+#   - HOST=0.0.0.0 y DB_HOST=host.docker.internal, porque dentro del contenedor
+#     `localhost` es el propio contenedor: ni se le alcanzaría desde fuera ni
+#     llegaría a la base del host.
+#   - APP_URL, porque Docker NO expande el `${HOST}:${PORT}` de .env y la
+#     aplicación rechaza el valor literal al arrancar.
+# Otro puerto: make image-run IMAGE_PORT=<puerto>
+image-run: ## Arranca la imagen en segundo plano (puerto IMAGE_PORT, por defecto 3334)
+	@if [ ! -f $(BACKEND)/.env ]; then \
+		echo "❌ Falta $(BACKEND)/.env. Ejecuta primero: make setup"; exit 1; \
+	fi
+	@docker run -d --name $(IMAGE_CONTAINER) \
+		-p $(IMAGE_PORT):3333 \
+		--env-file $(BACKEND)/.env \
+		-e HOST=0.0.0.0 \
+		-e DB_HOST=host.docker.internal \
+		-e APP_URL=http://localhost:$(IMAGE_PORT) \
+		$(IMAGE)
+	@sleep 2
+	@curl -s http://localhost:$(IMAGE_PORT)/; echo
+
+image-stop: ## Para y borra el contenedor de la imagen
+	@docker stop $(IMAGE_CONTAINER) >/dev/null && docker rm $(IMAGE_CONTAINER)
+
+# ---------------------------------------------------------------------------
+# pipeline (.github/workflows/)
+# ---------------------------------------------------------------------------
+
+# El mismo comando que corre el trabajo `lint-workflows` de ci.yml y el hook
+# .claude/hooks/workflow-valido.sh: lo que pasa aquí pasa allí. Con la imagen
+# oficial y versión fija, sin instalar nada en la máquina. actionlint busca
+# solo .github/workflows/ en el directorio de trabajo, que es la raíz montada.
+ACTIONLINT_IMAGE := rhysd/actionlint:1.7.12
+
+ci-lint: ## Valida los workflows de .github/workflows/ con actionlint (Docker)
+	@docker run --rm -v "$(CURDIR)":/repo -w /repo $(ACTIONLINT_IMAGE) -color
 
 # ---------------------------------------------------------------------------
 # start
