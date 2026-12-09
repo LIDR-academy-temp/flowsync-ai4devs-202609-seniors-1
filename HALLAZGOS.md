@@ -82,7 +82,9 @@ con `--env-file`, ese secreto entra en el contenedor sin que la API lo necesite.
 
 ## 3. Qué NO comprueba el pipeline
 
-Lo que ninguno de los cinco trabajos afirma:
+Lo que ninguno de los cinco trabajos afirma. Ojo: lo que sigue es lo que cada trabajo
+garantizaría al correr, leído del propio `ci.yml`. Lo único que he ejecutado de verdad son sus
+equivalentes en local (`make test`, `make image` y `make ci-lint`); el pipeline en GitHub todavía no.
 
 - **`test`** dice que la suite del backend (hoy, 69 tests) pasan
   en una máquina limpia. No dice nada de lo que esos tests no cubren, ni del frontend.

@@ -722,3 +722,106 @@ Detente al finalizar y espera mi autorización para publicar los cambios.
 ```
 
 **Qué salió:** HALLAZGOS.md con los tres apartados y solo datos medidos; auditoría limpia; regresión de `make test` con Node 24 en 69/69. Se detectó que el README del ejercicio nombra `LIDR-academy/…` como destino, pero ese repositorio no resuelve y el padre real del fork es `LIDR-academy-temp/flowsync-ai4devs-202609-seniors-1`.
+
+## Prompt 6
+
+**Modelo:** Claude Opus 5.5 (`claude-opus-5-5`)
+**Herramienta:** Claude Code (CLI)
+
+```
+Autorizo la publicación y entrega del módulo 13 de FlowSync.
+
+La auditoría final es satisfactoria y damos por válidos los resultados obtenidos.
+
+### 1. Comprobaciones previas
+
+Antes de publicar:
+
+- Comprueba que estamos en pipeline-dslo.
+- Comprueba que el árbol de trabajo está limpio.
+- Verifica que los cinco commits correspondientes al ejercicio están presentes.
+- Comprueba que el diff respecto a upstream/s13/start contiene exclusivamente los seis archivos esperados.
+- Comprueba que HALLAZGOS.md distingue correctamente entre las validaciones efectivamente realizadas y las garantías teóricas de los trabajos del pipeline.
+- Conserva todos los hallazgos documentados, especialmente el secreto adicional DB_RO_PASSWORD que se introduce en el contenedor sin que la aplicación lo necesite.
+- Verifica que no se incluye ningún secreto real, archivo .env, dato personal o credencial en los cambios que vamos a publicar.
+
+Registra también este último prompt en prompts.md, respetando la plantilla, el modelo y la herramienta utilizada. Realiza el commit correspondiente antes de publicar.
+
+### 2. Publicación de la rama
+
+Ejecuta:
+
+git push -u origin pipeline-dslo
+
+Respeta todos los hooks del repositorio.
+
+Si algún hook falla, detente, conserva la salida y comunica el error. No desactives hooks ni utilices opciones para saltarte las validaciones.
+
+### 3. Creación del pull request
+
+Crea el pull request con los siguientes destinos:
+
+- Repositorio base: LIDR-academy-temp/flowsync-ai4devs-202609-seniors-1.
+- Rama base: s13/start.
+- Rama origen: pipeline-dslo de mi fork.
+
+Comprueba nuevamente que el repositorio base es el oficial de nuestra cohorte y no mi propio fork.
+
+Utiliza el título y la descripción propuestos en el informe anterior, manteniendo un estilo natural, técnico y conciso.
+
+Incluye los resultados reales:
+
+- 69/69 pruebas correctas tanto al inicio como al finalizar.
+- Imagen de 382 MB en disco y 81 MB de content size.
+- Construcción y arranque correctos a la primera.
+- Doce variables obligatorias.
+- Dos secretos obligatorios y un secreto adicional innecesario introducido mediante el fichero de entorno.
+- Cinco trabajos en el pipeline.
+- Validación mediante actionlint con código 0.
+- Incidencia local del gestor de credenciales de Docker, resuelta sin modificar el pipeline.
+
+Menciona las limitaciones y vulnerabilidades documentadas sin presentar como realizadas comprobaciones que no hemos ejecutado.
+
+### 4. Comprobación del pull request
+
+Después de abrirlo:
+
+- Proporciona la URL exacta del pull request.
+- Verifica la rama base, la rama origen y los archivos incluidos.
+- Consulta el estado inicial de GitHub Actions.
+- Indica qué trabajos están pendientes, ejecutándose, completados, omitidos o esperando aprobación.
+- Ejecuta el revisor adversarial del repositorio si corresponde según sus instrucciones.
+- Informa de los resultados del revisor, pero no apliques modificaciones automáticamente.
+- Si GitHub Actions requiere aprobación por tratarse de un fork, registra esa limitación sin intentar eludirla.
+
+No esperes indefinidamente a que terminen las ejecuciones remotas.
+
+### 5. Restricciones
+
+- No fusiones el pull request.
+- No modifiques la rama base.
+- No corrijas automáticamente los hallazgos.
+- No modifiques el Dockerfile, el Makefile ni ci.yml para introducir mejoras adicionales.
+- No desactives hooks.
+- No crees infraestructura.
+- No ejecutes Railway.
+- No despliegues nada.
+
+### 6. Informe final
+
+Devuélveme:
+
+1. URL del pull request.
+2. Número del pull request.
+3. Repositorio y ramas de origen y destino.
+4. Resultado del push y de los hooks.
+5. Commits publicados.
+6. Estado inicial de GitHub Actions.
+7. Resultado del revisor adversarial, si se ejecutó.
+8. Confirmación de que la entrega está publicada.
+9. Cualquier incidencia o comprobación pendiente.
+
+Con esto damos por finalizado el módulo 13.
+```
+
+**Qué salió:** comprobaciones previas limpias; HALLAZGOS.md aclara al inicio del apartado 3 qué se ejecutó en local y qué es garantía teórica del pipeline; push de `pipeline-dslo` y PR contra `s13/start` de `LIDR-academy-temp/flowsync-ai4devs-202609-seniors-1`.
