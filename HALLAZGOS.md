@@ -44,4 +44,4 @@
    - **Las migraciones hacia atrás.** `make test` solo las aplica hacia arriba; ningún `down` se ejecuta.
    - **El frontend, el lint del backend y las vulnerabilidades.** Ninguno de los cinco trabajos construye ni prueba el frontend, ni ejecuta `npm run lint`, ni revisa las dependencias o la imagen en busca de vulnerabilidades.
    - **La infraestructura, en un PR que viene de un fork.** `infra-plan` e `infra-apply` se saltan, así que nadie comprueba `.railway/`, que además no existe. Y la cancelación por un push nuevo puede cortar un `infra-apply` a medias.
-   - _Pendiente: si el pipeline llega a correr en el PR. Las Actions de quien colabora por primera vez esperan a que alguien las apruebe._
+   - **Nada, en el propio PR de entrega (#128).** Los cuatro workflows (`CI`, `revisor`, `chromatic` y `OpenAPI`) se quedaron en `action_required`: un PR que llega desde un fork espera a que alguien con permisos en el repo del curso apruebe sus Actions. Hasta entonces, el pipeline no ha comprobado nada de este cambio. Y cuando las aprueben, `revisor`, `infra-plan` e `infra-apply` se saltarán igualmente, porque el PR viene de un fork (comprobado el 9/12/2026).
