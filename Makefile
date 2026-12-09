@@ -67,9 +67,16 @@ env:
 
 # `--wait` bloquea hasta que los dos healthchecks pasan: la imagen crea la base
 # la primera vez y no acepta conexiones mientras tanto.
+# Con DB_EXTERNA definida (solo lo hace CI) no se toca compose: el pipeline ya trae
+# PostgreSQL como contenedor de servicio en el 54411, y compose intentaría publicar
+# ese mismo puerto y fallaría. En local la variable no existe y nada cambia.
 db-up: ## Levanta las bases de desarrollo (54410) y de pruebas (54411)
-	@echo "🐘 Levantando PostgreSQL (db y db-test)..."
-	@docker compose up -d --wait db db-test
+	@if [ -n "$(DB_EXTERNA)" ]; then \
+		echo "🐘 DB_EXTERNA definida: no se levanta compose, la base de pruebas la pone el entorno."; \
+	else \
+		echo "🐘 Levantando PostgreSQL (db y db-test)..."; \
+		docker compose up -d --wait db db-test; \
+	fi
 
 # Sin `-v`: el volumen de desarrollo se conserva. La de pruebas es tmpfs y se vacía sola.
 db-down: ## Para las bases (la de desarrollo conserva sus datos)

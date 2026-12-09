@@ -60,6 +60,11 @@ jobs:
       LOG_LEVEL: silent
       APP_KEY: clave-de-ci-sin-valor-secreto
       APP_URL: http://127.0.0.1:3333
+      # `make test` pasa por `db-up`, que levanta compose (db y db-test). Aquí no
+      # debe: el servicio de arriba ya ocupa el 54411 y compose fallaría al
+      # publicarlo. Con DB_EXTERNA definida, `db-up` no hace nada y `make test`
+      # sigue siendo el mismo comando que en local.
+      DB_EXTERNA: 'true'
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
 
