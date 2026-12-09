@@ -74,9 +74,11 @@ jobs:
         working-directory: backend
         run: npm ci
 
-      # `tee` guarda la salida para el resumen; con pipefail (el de `bash -e` de
-      # Actions) un test rojo sigue haciendo fallar el paso.
+      # `tee` guarda la salida para el resumen. Sin `shell:`, Actions usa `bash -e`
+      # a secas, sin pipefail, y el código de salida sería el de `tee`: un test en
+      # rojo no haría fallar el paso. `shell: bash` explícito añade `-o pipefail`.
       - name: Correr la suite
+        shell: bash
         run: make test 2>&1 | tee tests.log
 
       # El recuento va al resumen de ESTA ejecución, también cuando la suite falla.
