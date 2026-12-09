@@ -1,0 +1,200 @@
+name: CI
+
+# Cada pull request, sin filtros de ruta: test, image y lint-workflows corren en
+# paralelo y con independencia de qué archivos toque el cambio. Los dos trabajos de
+# infraestructura sí dependen de `.railway/**`, pero ese filtro se aplica dentro de
+# cada trabajo (un `paths:` aquí también dejaría sin correr a los demás).
+#
+# `closed` está en la lista solo para `infra-apply`, que actúa cuando el pull request
+# se fusiona; los otros tres trabajos se saltan ese evento.
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, closed]
+
+# Nada por defecto: cada trabajo declara abajo lo único que necesita.
+permissions: {}
+
+# Si llega otro push a la misma rama, la ejecución anterior sobra. `head_ref` es la
+# rama del pull request; así dos pushes seguidos comparten grupo.
+concurrency:
+  group: ci-${{ github.head_ref || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  # ¿La suite del backend pasa en una máquina limpia?
+  # Con PostgreSQL como contenedor de servicio, en el 54411 que espera
+  # `backend/.env.test`, y con EXACTAMENTE el comando que se corre en local.
+  test:
+    name: Tests del backend
+    if: github.event.action != 'closed'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    services:
+      postgres:
+        image: pgvector/pgvector:pg17
+        env:
+          POSTGRES_USER: flowsync
+          POSTGRES_PASSWORD: flowsync
+          POSTGRES_DB: flowsync_test
+        ports:
+          - 54411:5432
+        # Mismo healthcheck que compose.yaml: por TCP, no por el socket Unix, porque
+        # en el primer arranque el servidor temporal solo escucha en el socket.
+        options: >-
+          --health-cmd "pg_isready -h 127.0.0.1 -U flowsync -d flowsync_test"
+          --health-interval 2s
+          --health-timeout 3s
+          --health-retries 30
+          --health-start-period 5s
+    env:
+      # Lo que `backend/start/env.ts` exige y `.env.test` no trae. Ningún valor es un
+      # secreto: `APP_KEY` existe solo para que la validación pase, como en openapi.yml.
+      # Con NODE_ENV=test, Adonis carga `.env.test` también en los comandos que no lo
+      # ponen a mano.
+      NODE_ENV: test
+      PORT: 3333
+      HOST: 127.0.0.1
+      LOG_LEVEL: silent
+      APP_KEY: clave-de-ci-sin-valor-secreto
+      APP_URL: http://127.0.0.1:3333
+      NO_COLOR: 1
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: backend/package-lock.json
+
+      # `make test` no instala nada: eso lo hace `make setup` en local.
+      - name: Instalar dependencias del backend
+        working-directory: backend
+        run: npm ci
+
+      # `tee` guarda la salida para el resumen; con pipefail (el de `bash -e` de
+      # Actions) un test rojo sigue haciendo fallar el paso.
+      - name: Correr la suite
+        run: make test 2>&1 | tee tests.log
+
+      # El recuento va al resumen de ESTA ejecución, también cuando la suite falla.
+      - name: Publicar el recuento en el resumen
+        if: always()
+        run: |
+          {
+            echo "### Tests del backend"
+            echo
+            echo '```'
+            sed -E 's/\x1b\[[0-9;]*[A-Za-z]//g' tests.log | grep -E '^\s*(Tests|Duration)\b' || echo "Sin recuento: la suite no llegó a ejecutarse."
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+  # ¿El artefacto se puede fabricar desde cero?
+  # Solo afirma que la imagen SE CONSTRUYE. No arranca el contenedor: que arranque,
+  # que llegue a la base y que responda no se comprueba aquí.
+  image:
+    name: La imagen se construye
+    if: github.event.action != 'closed'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+
+      - name: Construir la imagen
+        run: make image
+
+  # ¿Los propios archivos del pipeline son válidos?
+  lint-workflows:
+    name: Workflows válidos
+    if: github.event.action != 'closed'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+
+      - name: Validar con actionlint
+        run: make ci-lint
+
+  # ¿Qué cambiaría en la infraestructura si este cambio se fusiona?
+  # Solo en pull requests que toquen `.railway/**` y solo si vienen de este mismo
+  # repositorio: un fork no recibe los secretos. El plan se publica como comentario.
+  infra-plan:
+    name: Plan de infraestructura
+    if: >-
+      github.event.action != 'closed'
+      && github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      pull-requests: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+
+      # Un `paths:` a nivel de workflow dejaría sin correr a los otros trabajos, así
+      # que el filtro se hace aquí, preguntando a la API qué archivos toca el PR.
+      - name: ¿Toca .railway/?
+        id: railway
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          PR: ${{ github.event.pull_request.number }}
+        run: |
+          if gh api --paginate "repos/$REPO/pulls/$PR/files" --jq '.[].filename' | grep -q '^\.railway/'; then
+            echo "touched=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "touched=false" >> "$GITHUB_OUTPUT"
+            echo "El cambio no toca .railway/: no hay plan que publicar." >> "$GITHUB_STEP_SUMMARY"
+          fi
+
+      - name: Planificar
+        if: steps.railway.outputs.touched == 'true'
+        uses: railwayapp/config@9e17d413dbe219f19d62538d9c06b5dbb5e9abf8 # v1.2.0
+        with:
+          command: plan
+          railway-token: ${{ secrets.RAILWAY_TOKEN }}
+
+  # ¿Qué cambiaría en la infraestructura si este cambio se fusiona? Pues eso mismo,
+  # ya aplicado: el mismo plan, solo cuando el pull request se fusiona (no cuando se
+  # cierra sin fusionar). La acción descarga el plan que se revisó en el PR.
+  infra-apply:
+    name: Aplicar la infraestructura
+    if: >-
+      github.event.action == 'closed'
+      && github.event.pull_request.merged == true
+      && github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      pull-requests: read
+      actions: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+
+      - name: ¿Toca .railway/?
+        id: railway
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          PR: ${{ github.event.pull_request.number }}
+        run: |
+          if gh api --paginate "repos/$REPO/pulls/$PR/files" --jq '.[].filename' | grep -q '^\.railway/'; then
+            echo "touched=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "touched=false" >> "$GITHUB_OUTPUT"
+            echo "El cambio no tocaba .railway/: no hay plan que aplicar." >> "$GITHUB_STEP_SUMMARY"
+          fi
+
+      - name: Aplicar
+        if: steps.railway.outputs.touched == 'true'
+        uses: railwayapp/config@9e17d413dbe219f19d62538d9c06b5dbb5e9abf8 # v1.2.0
+        with:
+          command: apply
+          railway-token: ${{ secrets.RAILWAY_TOKEN }}
