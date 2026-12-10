@@ -15,6 +15,7 @@ FRONTEND := frontend
 
 .DEFAULT_GOAL := help
 .PHONY: test-unit test-e2e ui test-ui test-web hooks help setup start install env db-up db-down migrate seed db-readonly copia-produccion test clean
+.PHONY: image image-run image-stop
 
 # La ayuda se genera a partir de los comentarios `## ...` de cada target, para
 # que no haya un segundo listado que mantener a mano y que pueda divergir.
@@ -195,6 +196,36 @@ start: db-up ## Levanta las bases, el backend y el frontend
 	( cd $(FRONTEND) && npm run dev; \
 	  echo ""; echo "⚠️  El frontend se ha parado. Cerrando el backend."; kill -INT 0 ) & \
 	wait
+
+# ---------------------------------------------------------------------------
+# imagen de producción del backend (backend/Dockerfile)
+# ---------------------------------------------------------------------------
+
+IMAGE_PORT ?= 3334
+
+image: ## Construye la imagen de producción de la API (flowsync-api:local)
+	@docker build -t flowsync-api:local $(BACKEND)
+
+# Los `-e` pisan a `--env-file`. NODE_ENV=production es obligatorio: la imagen no
+# lleva pino-pretty y con el `development` del .env no arranca. APP_URL va aquí
+# porque Docker no interpola las variables del fichero. `--add-host` hace que host.docker.internal exista también
+# con Docker Engine en Linux (Docker Desktop ya lo trae).
+# El curl reintenta porque el servidor tarda un momento en escuchar.
+image-run: ## Arranca la imagen en segundo plano (puerto IMAGE_PORT, por defecto 3334)
+	@docker run -d --name flowsync-api-local \
+		-p $(IMAGE_PORT):3333 \
+		--add-host=host.docker.internal:host-gateway \
+		--env-file $(BACKEND)/.env \
+		-e NODE_ENV=production \
+		-e HOST=0.0.0.0 \
+		-e DB_HOST=host.docker.internal \
+		-e APP_URL=http://localhost:$(IMAGE_PORT) \
+		flowsync-api:local
+	@curl -s --retry 15 --retry-delay 1 --retry-all-errors http://localhost:$(IMAGE_PORT)/
+	@echo ""
+
+image-stop: ## Para y elimina el contenedor de la API (la imagen se conserva)
+	@docker rm -f flowsync-api-local
 
 # ---------------------------------------------------------------------------
 # clean
