@@ -14,7 +14,7 @@ BACKEND  := backend
 FRONTEND := frontend
 
 .DEFAULT_GOAL := help
-.PHONY: test-unit test-e2e ui test-ui test-web hooks help setup start install env db-up db-down migrate seed db-readonly copia-produccion test clean
+.PHONY: test-unit test-e2e ui test-ui test-web hooks help setup start install env db-up db-down migrate seed db-readonly copia-produccion test clean image image-run image-stop ci-lint
 
 # La ayuda se genera a partir de los comentarios `## ...` de cada target, para
 # que no haya un segundo listado que mantener a mano y que pueda divergir.
@@ -152,6 +152,61 @@ test-web: ## Corre el recorrido de navegador (Playwright; necesita la aplicació
 hooks: ## Activa los hooks de git del repo (pre-push: make test-ui); una vez por clon
 	@git config core.hooksPath .githooks
 	@echo "✅ Hooks activados (core.hooksPath = .githooks). Antes de cada push correrá: make test-ui"
+
+# ---------------------------------------------------------------------------
+# imagen de la API (backend/Dockerfile)
+# ---------------------------------------------------------------------------
+
+IMAGE           := flowsync-api:local
+IMAGE_CONTAINER := flowsync-api-local
+IMAGE_PORT      ?= 3334
+
+image: ## Construye la imagen de la API (flowsync-api:local)
+	@echo "🐳 Construyendo $(IMAGE)..."
+	@docker build -t $(IMAGE) $(BACKEND)
+
+# La configuración sale de backend/.env, con tres cambios para que funcione dentro
+# del contenedor: escuchar en todas las interfaces, llegar a la base del host por
+# host.docker.internal (el `--add-host` lo hace resolver también en Linux) y
+# anunciar la URL publicada. Antes se quita un contenedor anterior con el mismo
+# nombre, para poder relanzarlo. El `curl` final reintenta mientras la API arranca.
+image-run: ## Arranca la imagen en segundo plano en http://localhost:$(IMAGE_PORT)
+	@if [ ! -f $(BACKEND)/.env ]; then \
+		echo "❌ Falta $(BACKEND)/.env. Ejecuta primero: make setup"; exit 1; \
+	fi
+	@docker rm -f $(IMAGE_CONTAINER) >/dev/null 2>&1 || true
+	@echo "🐳 Arrancando $(IMAGE_CONTAINER) en http://localhost:$(IMAGE_PORT)..."
+	@docker run -d --name $(IMAGE_CONTAINER) \
+		-p $(IMAGE_PORT):3333 \
+		--env-file $(BACKEND)/.env \
+		-e HOST=0.0.0.0 \
+		-e DB_HOST=host.docker.internal \
+		-e APP_URL=http://localhost:$(IMAGE_PORT) \
+		--add-host=host.docker.internal:host-gateway \
+		$(IMAGE) >/dev/null
+	@curl -s --retry 15 --retry-all-errors --retry-delay 1 http://localhost:$(IMAGE_PORT)/
+	@echo ""
+
+image-stop: ## Para y borra el contenedor de la imagen
+	@if docker container inspect $(IMAGE_CONTAINER) >/dev/null 2>&1; then \
+		docker rm -f $(IMAGE_CONTAINER) >/dev/null && echo "🧹 $(IMAGE_CONTAINER) parado y borrado."; \
+	else \
+		echo "ℹ️  $(IMAGE_CONTAINER) no existe, nada que parar."; \
+	fi
+
+# ---------------------------------------------------------------------------
+# CI: lint de los workflows
+# ---------------------------------------------------------------------------
+
+# actionlint desde su imagen oficial, con versión fija: nada que instalar en el
+# host y el mismo resultado en local que en el trabajo `lint-workflows` de ci.yml.
+# Sin argumentos revisa todo .github/workflows/ (y con shellcheck, que la imagen
+# trae, los `run:`). MSYS_NO_PATHCONV evita que Git Bash en Windows reescriba
+# `/repo` como una ruta de Windows; en el resto de sistemas no hace nada.
+ACTIONLINT_IMAGE := rhysd/actionlint:1.7.12
+
+ci-lint: ## Valida los workflows de .github/workflows/ con actionlint (en Docker)
+	@MSYS_NO_PATHCONV=1 docker run --rm -v "$(CURDIR):/repo" -w /repo $(ACTIONLINT_IMAGE) -color
 
 # ---------------------------------------------------------------------------
 # start

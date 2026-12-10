@@ -1,0 +1,232 @@
+# Integración continua del backend: tests contra PostgreSQL, construcción de la
+# imagen y lint de los propios workflows, en paralelo. Además, si un PR toca
+# `.railway/`, planifica la infraestructura en el PR y la aplica al fusionarlo.
+#
+# Toda acción de terceros va fijada al SHA completo de un commit, con su etiqueta
+# al lado: una etiqueta se puede mover, un SHA no. Para subir de versión se
+# cambian los dos a la vez.
+#
+# Secretos que hay que dar de alta en el repositorio (Settings → Secrets and
+# variables → Actions); ninguno vive en este fichero:
+#   - RAILWAY_TOKEN: token de proyecto de Railway del entorno destino. Solo lo
+#     usan `infra-plan` e `infra-apply`.
+name: ci
+
+on:
+  pull_request:
+    # `closed` solo existe para `infra-apply`: el resto de trabajos lo ignoran.
+    types: [opened, synchronize, reopened, closed]
+  push:
+    branches: [main]
+
+# Nada por defecto: cada trabajo declara lo mínimo que necesita.
+permissions: {}
+
+# Dos pushes seguidos a la misma rama o al mismo PR: solo interesa el último.
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  # -------------------------------------------------------------------------
+  # tests del backend contra PostgreSQL
+  # -------------------------------------------------------------------------
+  test:
+    name: tests del backend
+    if: github.event.action != 'closed'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+
+    # El mismo papel que `db-test` de compose.yaml: misma imagen, mismo puerto y
+    # mismas credenciales que `backend/.env.test`, que es quien las lee.
+    services:
+      postgres:
+        image: pgvector/pgvector:pg17
+        env:
+          POSTGRES_USER: flowsync
+          POSTGRES_PASSWORD: flowsync
+          POSTGRES_DB: flowsync_test
+        ports:
+          - 54411:5432
+        # Por TCP y no por el socket, por la misma razón que en compose.yaml:
+        # en el primer arranque el socket responde antes de que la base exista.
+        options: >-
+          --health-cmd "pg_isready -h 127.0.0.1 -U flowsync -d flowsync_test"
+          --health-interval 2s
+          --health-timeout 3s
+          --health-retries 30
+          --health-start-period 5s
+
+    # `start/env.ts` valida estas variables al arrancar y `.env.test` no las trae
+    # (en local salen de `.env`, que no está en el repositorio). Las de la base
+    # (DB_*) y SESSION_DRIVER sí están en `.env.test` y no se repiten aquí.
+    # NODE_ENV=test en todo el trabajo hace que las DOS migraciones de
+    # `make migrate` vayan contra esta base: en CI no hay base de desarrollo.
+    # APP_KEY no está: se genera en un paso, distinta en cada ejecución.
+    env:
+      NODE_ENV: test
+      PORT: 3333
+      HOST: 127.0.0.1
+      LOG_LEVEL: info
+      APP_URL: http://127.0.0.1:3333
+
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: backend/package-lock.json
+
+      - name: Instalar dependencias del backend
+        run: npm ci
+        working-directory: backend
+
+      # Aleatoria y enmascarada en el registro. No hace falta que sea estable:
+      # nada de lo que firma sobrevive a la ejecución.
+      - name: Generar APP_KEY efímera
+        run: |
+          key="$(openssl rand -hex 32)"
+          echo "::add-mask::$key"
+          echo "APP_KEY=$key" >> "$GITHUB_ENV"
+
+      # `-o db-up` le dice a make que no rehaga `db-up`: la base ya la pone el
+      # servicio de arriba, y `docker compose up` chocaría con él en el 54411.
+      # El resto de la cadena (migrar y `npm test`) es la de siempre.
+      - name: make test
+        run: make -o db-up test 2>&1 | tee "$RUNNER_TEMP/tests.log"
+
+      - name: Resumen de los tests
+        if: always()
+        run: |
+          {
+            echo "## Tests del backend"
+            echo
+            if [ -f "$RUNNER_TEMP/tests.log" ]; then
+              echo '```'
+              # Sin los códigos de color de Japa, que en el resumen salen como basura.
+              sed -E 's/\x1b\[[0-9;]*m//g' "$RUNNER_TEMP/tests.log" | tail -n 40
+              echo '```'
+            else
+              echo "No llegaron a ejecutarse: el fallo es anterior (ver el registro)."
+            fi
+          } >> "$GITHUB_STEP_SUMMARY"
+
+  # -------------------------------------------------------------------------
+  # imagen de la API
+  # -------------------------------------------------------------------------
+  image:
+    name: imagen de la API
+    if: github.event.action != 'closed'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      # Valida que la imagen se CONSTRUYE (las dos etapas de backend/Dockerfile,
+      # compilación incluida). NO la arranca: no comprueba que la API levante en
+      # runtime ni que hable con una base. Para eso, en local, `make image-run`.
+      - name: make image
+        run: make image
+
+  # -------------------------------------------------------------------------
+  # lint de los workflows
+  # -------------------------------------------------------------------------
+  lint-workflows:
+    name: lint de los workflows
+    if: github.event.action != 'closed'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: make ci-lint
+        run: make ci-lint
+
+  # -------------------------------------------------------------------------
+  # infraestructura en Railway (.railway/)
+  # -------------------------------------------------------------------------
+
+  # Los filtros `paths` de `on:` afectan a todo el workflow, y los trabajos de
+  # arriba tienen que correr en cualquier PR. Por eso el «¿toca .railway/?» se
+  # pregunta aquí, una vez, y lo leen los dos trabajos de infraestructura.
+  # Un PR desde un fork no ve RAILWAY_TOKEN: ni se pregunta, y los dos se saltan.
+  infra-changes:
+    name: ¿toca .railway/?
+    if: >-
+      github.event_name == 'pull_request'
+      && github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      pull-requests: read
+    outputs:
+      railway: ${{ steps.diff.outputs.railway }}
+    steps:
+      - id: diff
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR: ${{ github.event.pull_request.number }}
+        run: |
+          if gh pr diff "$PR" --repo "$GITHUB_REPOSITORY" --name-only | grep -q '^\.railway/'; then
+            echo "railway=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "railway=false" >> "$GITHUB_OUTPUT"
+          fi
+
+  # Calcula el plan, lo guarda como artefacto y lo comenta en el PR.
+  infra-plan:
+    name: plan de Railway
+    needs: infra-changes
+    if: github.event.action != 'closed' && needs.infra-changes.outputs.railway == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    # `pull-requests: write` para el comentario del plan; nada más.
+    permissions:
+      contents: read
+      pull-requests: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - uses: railwayapp/config@9e17d413dbe219f19d62538d9c06b5dbb5e9abf8 # v1.2.0
+        with:
+          command: plan
+          railway-token: ${{ secrets.RAILWAY_TOKEN }}
+
+  # Aplica EXACTAMENTE el plan revisado en el PR (el artefacto de `infra-plan`),
+  # sin volver a planificar: si el entorno o `.railway/` se movieron desde
+  # entonces, falla y hay que replanificar.
+  infra-apply:
+    name: apply de Railway
+    needs: infra-changes
+    if: >-
+      github.event.action == 'closed'
+      && github.event.pull_request.merged == true
+      && needs.infra-changes.outputs.railway == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    # `actions: read` para descargar el artefacto del plan; nada más.
+    permissions:
+      contents: read
+      actions: read
+    # Dos fusiones seguidas no aplican a la vez sobre el mismo entorno, y un
+    # apply a medias no se cancela nunca.
+    concurrency:
+      group: railway-apply
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.pull_request.merge_commit_sha }}
+
+      - uses: railwayapp/config@9e17d413dbe219f19d62538d9c06b5dbb5e9abf8 # v1.2.0
+        with:
+          command: apply
+          railway-token: ${{ secrets.RAILWAY_TOKEN }}
