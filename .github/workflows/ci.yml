@@ -1,0 +1,273 @@
+# El pipeline de FlowSync. Cinco trabajos, y cada uno responde a UNA pregunta:
+#
+#   test            ¿la suite del backend pasa en una máquina limpia?
+#   image           ¿la imagen de la API se puede fabricar desde cero?
+#   lint-workflows  ¿los propios archivos de .github/workflows/ son válidos?
+#   infra-plan      ¿qué cambiaría en Railway si este cambio se fusiona?
+#   infra-apply     aplica ese mismo plan cuando el pull request se fusiona.
+#
+# Lo que ya hacen otros workflows no se repite aquí: el contrato OpenAPI lo
+# comprueba `openapi.yml`, la revisión de código `revisor.yml` y el catálogo
+# visual `chromatic.yml`.
+#
+# Cada acción de terceros va fijada al SHA completo de su commit, con la
+# etiqueta al lado: una etiqueta se puede mover, un SHA no. Los SHA salen de
+# `gh api repos/<owner>/<repo>/git/ref/tags/<tag>`, no de memoria.
+name: ci
+
+on:
+  pull_request:
+    # `closed` solo para `infra-apply`: los demás trabajos se saltan ese evento,
+    # porque la fusión ya dispara su propio push a main.
+    types: [opened, synchronize, reopened, ready_for_review, closed]
+  push:
+    branches: [main]
+
+# Nada por defecto: cada trabajo declara los permisos que necesita y ni uno más.
+permissions: {}
+
+# Un push nuevo a la misma rama cancela la ejecución anterior. El cierre de un
+# pull request va en un grupo propio y nunca se cancela: es el que aplica la
+# infraestructura, y cortarlo a medias dejaría Railway entre dos estados.
+concurrency:
+  group: ci-${{ github.ref }}-${{ github.event.action == 'closed' && 'cierre' || 'cambios' }}
+  cancel-in-progress: ${{ github.event.action != 'closed' }}
+
+jobs:
+  # -------------------------------------------------------------------------
+  # ¿La suite del backend pasa en una máquina limpia?
+  # -------------------------------------------------------------------------
+  test:
+    name: suite del backend
+    if: github.event.action != 'closed'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+
+    # `make test` levanta él mismo la base de pruebas con Docker Compose en el
+    # 54411, que es el que espera `backend/.env.test`. Por eso aquí NO hay un
+    # contenedor de servicio de PostgreSQL: ocuparía ese mismo puerto y el
+    # arranque de la base fallaría.
+    #
+    # Con NODE_ENV=test AdonisJS carga `.env.test`, que pone la base y la sesión.
+    # Aquí van solo las variables que `start/env.ts` exige y que ese fichero no
+    # trae, como en `openapi.yml`. Ninguna es un secreto: `APP_KEY` existe solo
+    # para que la validación pase. Las DB_* y SESSION_DRIVER NO se ponen aquí:
+    # el entorno del proceso pisaría a `.env.test`.
+    env:
+      NODE_ENV: test
+      PORT: 3333
+      HOST: 127.0.0.1
+      LOG_LEVEL: silent
+      APP_KEY: clave-de-ci-sin-valor-secreto
+      APP_URL: http://127.0.0.1:3333
+
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: backend/package-lock.json
+
+      - name: Instalar dependencias del backend
+        run: npm ci
+        working-directory: backend
+
+      # El mismo comando que en local, sin un `node ace` a mano. La salida se
+      # copia a un fichero para contar los tests en el paso siguiente; `shell:
+      # bash` activa `pipefail`, así que si `make test` falla, el paso falla.
+      - name: make test
+        shell: bash
+        run: make test 2>&1 | tee "$RUNNER_TEMP/make-test.log"
+
+      # En el resumen de la ejecución, no en el registro, que nadie abre. Corre
+      # también si la suite falla, para que el resumen diga cuántos fallaron.
+      # Japa cierra con una línea `Tests  N passed, M failed (T)`.
+      - name: Resumen de la suite
+        if: ${{ !cancelled() }}
+        shell: bash
+        run: |
+          log="$RUNNER_TEMP/make-test.log"
+          linea=""
+          if [ -f "$log" ]; then
+            linea=$(sed 's/\x1b\[[0-9;]*m//g' "$log" | grep -E '^[[:space:]]*Tests[[:space:]]' | tail -n 1 || true)
+          fi
+          {
+            echo "## Suite del backend"
+            echo ""
+            if [ -n "$linea" ]; then
+              pasados=$(echo "$linea" | grep -oE '[0-9]+ passed' | grep -oE '[0-9]+' || echo 0)
+              fallidos=$(echo "$linea" | grep -oE '[0-9]+ failed' | grep -oE '[0-9]+' || echo 0)
+              total=$(echo "$linea" | grep -oE '\([0-9]+\)' | tr -d '()' || echo '?')
+              echo "| Pasados | Fallidos | Total |"
+              echo "|---:|---:|---:|"
+              echo "| ${pasados} | ${fallidos} | ${total} |"
+            else
+              echo "La suite no llegó a imprimir su resumen: el fallo fue antes (dependencias, base de datos o migraciones). Mira el paso \`make test\`."
+            fi
+          } >> "$GITHUB_STEP_SUMMARY"
+
+  # -------------------------------------------------------------------------
+  # ¿El artefacto se puede fabricar desde cero?
+  # -------------------------------------------------------------------------
+  image:
+    name: imagen de la API
+    if: github.event.action != 'closed'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      # Este trabajo afirma que la imagen SE CONSTRUYE, no que arranque: no se
+      # lanza ningún contenedor. Arrancarla pediría una base y la configuración
+      # de un entorno, y eso ya no es la pregunta de este trabajo.
+      - name: make image
+        run: make image
+
+  # -------------------------------------------------------------------------
+  # ¿Los propios archivos de este directorio son válidos?
+  # -------------------------------------------------------------------------
+  lint-workflows:
+    name: workflows válidos
+    if: github.event.action != 'closed'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      # El target vive en el Makefile de la raíz, para que en local se corra lo
+      # mismo que aquí.
+      - name: make ci-lint
+        run: make ci-lint
+
+  # -------------------------------------------------------------------------
+  # ¿Qué cambiaría en la infraestructura si este cambio se fusiona?
+  # -------------------------------------------------------------------------
+  infra-plan:
+    name: plan de Railway
+    # Un pull request desde un fork no ve los secretos del repositorio: sin
+    # RAILWAY_TOKEN el plan fallaría sin explicar por qué. Se salta limpiamente,
+    # con el mismo criterio que `revisor.yml` y `chromatic.yml`.
+    if: >-
+      github.event_name == 'pull_request'
+      && github.event.action != 'closed'
+      && github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    # `pull-requests: write` para publicar el plan como comentario del PR (y
+    # para listar sus ficheros). Sin `id-token: write`: la acción cae entonces a
+    # comentar con el token del trabajo, en vez de con la identidad de Railway.
+    permissions:
+      contents: read
+      pull-requests: write
+
+    steps:
+      # Un filtro `paths:` en `on:` se aplicaría a TODO el workflow; aquí solo
+      # este trabajo depende de `.railway/**`, así que se mira dentro. Si el PR
+      # no lo toca, los pasos siguientes se saltan y el trabajo sale en verde.
+      - name: ¿Toca .railway/?
+        id: cambios
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR: ${{ github.event.pull_request.number }}
+        run: |
+          if gh api --paginate "repos/$GITHUB_REPOSITORY/pulls/$PR/files" --jq '.[].filename' \
+              | grep -q '^\.railway/'; then
+            echo "railway=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "railway=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        if: steps.cambios.outputs.railway == 'true'
+
+      # La acción solo instala dependencias si hay un `package.json` en la raíz,
+      # y este repositorio no lo tiene a propósito: el SDK que importa
+      # `.railway/railway.ts` vive en `.railway/package.json`.
+      - name: Instalar el SDK de Railway
+        if: steps.cambios.outputs.railway == 'true'
+        run: npm ci --no-audit --no-fund
+        working-directory: .railway
+
+      # Publica el plan como comentario del PR y lo sube como artefacto: ese
+      # artefacto es lo que aplica `infra-apply` al fusionar, sin volver a
+      # planificar.
+      - uses: railwayapp/config@9e17d413dbe219f19d62538d9c06b5dbb5e9abf8 # v1.2.0
+        if: steps.cambios.outputs.railway == 'true'
+        with:
+          command: plan
+          railway-token: ${{ secrets.RAILWAY_TOKEN }}
+          # Fijada, como las acciones: por defecto la acción instala `latest`.
+          cli-version: 5.76.0
+
+  # -------------------------------------------------------------------------
+  # Aplica ese mismo plan, solo cuando el pull request se fusiona.
+  # -------------------------------------------------------------------------
+  infra-apply:
+    name: aplicar el plan de Railway
+    # Solo al fusionar (un PR cerrado sin fusionar no aplica nada) y solo si el
+    # PR venía de este repositorio: uno de un fork nunca tuvo plan.
+    if: >-
+      github.event_name == 'pull_request'
+      && github.event.action == 'closed'
+      && github.event.pull_request.merged == true
+      && github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    # `actions: read` para descargar el artefacto del plan; `pull-requests:
+    # read` para listar los ficheros del PR.
+    permissions:
+      contents: read
+      actions: read
+      pull-requests: read
+
+    # Dos fusiones seguidas no aplican a la vez sobre el mismo entorno, y una
+    # aplicación en curso nunca se cancela.
+    concurrency:
+      group: railway-apply
+      cancel-in-progress: false
+
+    steps:
+      # El mismo criterio que `infra-plan`: si el PR no tocaba `.railway/**`, no
+      # hubo plan y no hay nada que aplicar.
+      - name: ¿Toca .railway/?
+        id: cambios
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR: ${{ github.event.pull_request.number }}
+        run: |
+          if gh api --paginate "repos/$GITHUB_REPOSITORY/pulls/$PR/files" --jq '.[].filename' \
+              | grep -q '^\.railway/'; then
+            echo "railway=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "railway=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      # El commit de la fusión: la acción comprueba que `.railway/` sigue siendo
+      # el árbol que se planificó, y para eso tiene que poder leerlo y evaluarlo.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        if: steps.cambios.outputs.railway == 'true'
+
+      - name: Instalar el SDK de Railway
+        if: steps.cambios.outputs.railway == 'true'
+        run: npm ci --no-audit --no-fund
+        working-directory: .railway
+
+      # Aplica el artefacto que subió `infra-plan` para la última versión del PR,
+      # no un plan nuevo: si el entorno o `.railway/` cambiaron desde entonces,
+      # la acción falla en vez de aplicar algo que nadie revisó.
+      - uses: railwayapp/config@9e17d413dbe219f19d62538d9c06b5dbb5e9abf8 # v1.2.0
+        if: steps.cambios.outputs.railway == 'true'
+        with:
+          command: apply
+          railway-token: ${{ secrets.RAILWAY_TOKEN }}
+          cli-version: 5.76.0
