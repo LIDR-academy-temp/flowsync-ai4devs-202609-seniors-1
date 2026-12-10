@@ -25,7 +25,15 @@ make db-readonly  # rol flowsync_ro (solo SELECT, también en tablas futuras) en
 make copia-produccion  # carga SEUDONIMIZADA la copia de producción en desarrollo, sustituyendo sus datos (solo la lanza una persona)
 make test         # db-up + migrate + npm test
 make db-down      # para las dos; la de desarrollo conserva el volumen
+make image        # construye la imagen del backend (flowsync-api:local, backend/Dockerfile)
+make image-run    # la arranca en segundo plano en IMAGE_PORT (3334) con backend/.env y hace curl a la raíz
+make image-stop   # para y elimina el contenedor flowsync-api-local
+make ci-lint      # valida .github/workflows/ con actionlint 1.7.12 (imagen de Docker, no se instala nada)
 ```
+
+CI: `.github/workflows/ci.yml` (jobs `test`, `image`, `lint-workflows`, `infra-plan`, `infra-apply`). Corre los mismos atajos del Makefile. Como en el runner PostgreSQL es un servicio en el 54411, el job pasa `DB_EXTERNA=1` a `make test` para que `db-up` no levante compose (su `db-test` chocaría en ese puerto); en local no se usa. Las acciones externas van fijadas por SHA con su versión al lado, y `infra-plan`/`infra-apply` necesitan el secreto `RAILWAY_TOKEN`.
+
+`image-run` pisa `DB_HOST=host.docker.internal`. En Linux eso **no llega** a `db`: ese nombre resuelve a la IP del puente docker0 y `db` solo escucha en `127.0.0.1` (a propósito, ver `copia-produccion`), así que el contenedor arranca y responde en la raíz pero las rutas que usan la base fallan con `ECONNREFUSED`. En macOS (Docker Desktop) sí funciona.
 
 El SQL del rol de solo lectura está en `backend/database/readonly-role.sql`. Ojo al probarlo: dentro del contenedor la imagen tiene `trust` para `127.0.0.1`, así que una conexión por TCP desde dentro no comprueba la contraseña; hay que conectar desde el host por el puerto 54410. `DB_RO_PASSWORD` la lee solo el Makefile, por eso no está en el schema de `start/env.ts`. Ese rol puede leer **todo** lo de la base, incluidos los hashes de `users` y `auth_access_tokens`: no restaures en ella datos reales (ver `docs/incidencias/INC-0412-tareas-que-no-salen.md`).
 

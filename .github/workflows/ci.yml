@@ -1,0 +1,258 @@
+# Integración continua de FlowSync: tests del backend, construcción de la imagen,
+# lint de los propios workflows y el ciclo plan/apply de la infraestructura de Railway.
+#
+# Los comandos son los del Makefile (`make test`, `make image`, `make ci-lint`): lo
+# que corre aquí es lo mismo que se corre en local, sin un segundo camino que pueda
+# divergir.
+#
+# Hace falta dar de alta el secreto RAILWAY_TOKEN en el repositorio (Settings →
+# Secrets and variables → Actions): un token de proyecto de Railway con acceso al
+# entorno de destino. Solo lo usan `infra-plan` e `infra-apply`.
+#
+# Todas las acciones externas van fijadas a su SHA de commit completo, con la versión
+# al lado. Una etiqueta (`@v7`) se puede mover a otro código; un SHA no.
+name: ci
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+# Sin permisos por defecto: cada trabajo declara abajo exactamente los suyos.
+permissions: {}
+
+# Un push nuevo a la misma rama cancela la ejecución anterior, que ya no interesa.
+# La rama principal queda fuera a propósito: ahí corre `infra-apply`, y cancelar un
+# `apply` a medias dejaría la infraestructura a medio aplicar. En main las
+# ejecuciones se encolan en vez de cancelarse.
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+
+jobs:
+  test:
+    name: tests del backend
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    defaults:
+      run:
+        # bash explícito para tener `pipefail`: sin él, `make test | tee` daría
+        # siempre verde aunque fallasen los tests.
+        shell: bash
+    env:
+      # `start/env.ts` valida estas variables al arrancar. SESSION_DRIVER y las DB_*
+      # ya las pone `backend/.env.test` (que AdonisJS carga con NODE_ENV=test), así
+      # que aquí solo van las obligatorias que ese fichero no trae. Ninguna es un
+      # secreto: `APP_KEY` existe solo para que la validación pase.
+      NODE_ENV: test
+      PORT: 3333
+      HOST: 127.0.0.1
+      LOG_LEVEL: silent
+      APP_KEY: clave-de-ci-sin-valor-secreto
+      APP_URL: http://127.0.0.1:3333
+    services:
+      # La misma imagen que producción y que `compose.yaml`, con los mismos datos
+      # que espera `backend/.env.test` (puerto 54411, base flowsync_test).
+      postgres:
+        image: pgvector/pgvector:pg17
+        env:
+          POSTGRES_USER: flowsync
+          POSTGRES_PASSWORD: flowsync
+          POSTGRES_DB: flowsync_test
+        ports:
+          - 54411:5432
+        # Por TCP (`-h 127.0.0.1`), no por el socket: en el primer arranque la imagen
+        # levanta un servidor temporal que solo escucha en el socket, y un
+        # `pg_isready` por socket diría "sano" antes de tiempo. GitHub no empieza
+        # los pasos hasta que este healthcheck pasa.
+        options: >-
+          --health-cmd "pg_isready -h 127.0.0.1 -U flowsync -d flowsync_test"
+          --health-interval 2s
+          --health-timeout 3s
+          --health-retries 30
+          --health-start-period 5s
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: backend/package-lock.json
+
+      - name: Instalar dependencias del backend
+        run: npm ci
+        working-directory: backend
+
+      # `make test` migra y corre la suite. Con DB_EXTERNA el Makefile no levanta
+      # compose: la base es el servicio de arriba, y el `db-test` de compose
+      # chocaría con él en el puerto 54411. La salida se guarda para sacar de ella
+      # el número de tests en el paso siguiente.
+      - name: Tests del backend
+        env:
+          DB_EXTERNA: '1'
+          REGISTRO: ${{ runner.temp }}/test.log
+        run: make test 2>&1 | tee "$REGISTRO"
+
+      # El número de tests va al resumen del workflow, no solo al registro, que nadie
+      # abre. Se publica también cuando los tests fallan (`always()`). Japa cierra con
+      # una línea como `Tests  78 passed (78)`; el total es el número entre paréntesis.
+      - name: Publicar el número de tests en el resumen
+        if: always()
+        env:
+          REGISTRO: ${{ runner.temp }}/test.log
+        run: |
+          linea=''
+          if [ -f "$REGISTRO" ]; then
+            linea=$(sed 's/\x1b\[[0-9;]*m//g' "$REGISTRO" | grep -E '^ *Tests ' | tail -n 1 || true)
+          fi
+          {
+            echo '### Tests del backend'
+            echo
+            if [ -n "$linea" ]; then
+              total=$(sed -n 's/.*(\([0-9][0-9]*\)).*/\1/p' <<<"$linea")
+              echo "- **Ejecutados:** ${total}"
+              echo "- **Resultado de Japa:** \`${linea}\`"
+            else
+              echo 'La suite no llegó a imprimir su resumen: falló antes de ejecutar tests.'
+            fi
+          } >> "$GITHUB_STEP_SUMMARY"
+
+  image:
+    name: la imagen se construye
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      # Este trabajo valida la CONSTRUCCIÓN de la imagen, pero no su EJECUCIÓN:
+      # `make image` solo hace `docker build`. Que el contenedor arranque, valide su
+      # entorno y conteste (`make image-run`) no se comprueba aquí.
+      - name: Construir la imagen del backend
+        run: make image
+
+  lint-workflows:
+    name: workflows válidos (actionlint)
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Validar .github/workflows/ con actionlint
+        run: make ci-lint
+
+  # Plan de infraestructura: solo en pull requests del propio repositorio que toquen
+  # .railway/. Un PR desde un fork no ve los secretos y la acción fallaría sin
+  # explicar por qué, así que se salta limpiamente (mismo criterio que `revisor.yml`).
+  infra-plan:
+    name: plan de infraestructura (Railway)
+    if: >-
+      github.event_name == 'pull_request' &&
+      github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      # La acción publica (o actualiza) el comentario con el plan en el PR.
+      pull-requests: write
+    defaults:
+      run:
+        shell: bash
+    steps:
+      # El filtro de rutas no puede ir en `on:` porque ese afectaría también a los
+      # otros trabajos, que tienen que correr en todos los PR. Se mira aquí, con la
+      # lista de ficheros del PR; si no toca .railway/, el resto de pasos se salta.
+      - name: ¿El PR toca .railway/?
+        id: cambios
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          PR: ${{ github.event.pull_request.number }}
+        run: |
+          ficheros=$(gh api --paginate "repos/${REPO}/pulls/${PR}/files" --jq '.[].filename')
+          if grep -q '^\.railway/' <<<"$ficheros"; then
+            echo 'railway=true' >> "$GITHUB_OUTPUT"
+          else
+            echo 'railway=false' >> "$GITHUB_OUTPUT"
+            echo 'El PR no toca .railway/: no hay plan que publicar.'
+          fi
+
+      - if: steps.cambios.outputs.railway == 'true'
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      # Calcula el plan, lo fija en un artefacto y lo publica como comentario del PR
+      # (`comment` vale `true` por defecto). Al fusionar, `infra-apply` aplica ESE
+      # plan, no uno nuevo.
+      - if: steps.cambios.outputs.railway == 'true'
+        uses: railwayapp/config@9e17d413dbe219f19d62538d9c06b5dbb5e9abf8 # v1.2.0
+        with:
+          command: plan
+          railway-token: ${{ secrets.RAILWAY_TOKEN }}
+
+  # Aplica la infraestructura cuando se ha fusionado en main un PR que tocaba
+  # .railway/. Corre en el `push` a main que provoca la fusión, y no en el evento
+  # `closed` del PR, para aplicar exactamente lo que hay en main. La acción busca el
+  # PR fusionado de ese commit y descarga el plan que se revisó en él: un push
+  # directo sin PR no tiene plan y falla a propósito.
+  infra-apply:
+    name: aplicar infraestructura (Railway)
+    if: github.event_name == 'push'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      # Para descargar el artefacto con el plan fijado en el PR.
+      actions: read
+      # Para saber de qué PR fusionado viene el commit.
+      pull-requests: read
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: ¿Viene de un PR fusionado que tocaba .railway/?
+        id: cambios
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          COMMIT: ${{ github.sha }}
+        run: |
+          pr=$(gh api "repos/${REPO}/commits/${COMMIT}/pulls" \
+            --jq '[.[] | select(.merged_at != null)] | first | .number // empty')
+          if [ -z "$pr" ]; then
+            echo 'railway=false' >> "$GITHUB_OUTPUT"
+            echo 'El commit no viene de un PR fusionado: no se aplica nada.'
+            exit 0
+          fi
+          ficheros=$(gh api --paginate "repos/${REPO}/pulls/${pr}/files" --jq '.[].filename')
+          if grep -q '^\.railway/' <<<"$ficheros"; then
+            echo 'railway=true' >> "$GITHUB_OUTPUT"
+            echo "El PR #${pr} toca .railway/: se aplica."
+          else
+            echo 'railway=false' >> "$GITHUB_OUTPUT"
+            echo "El PR #${pr} no toca .railway/: no se aplica nada."
+          fi
+
+      - if: steps.cambios.outputs.railway == 'true'
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - if: steps.cambios.outputs.railway == 'true'
+        uses: railwayapp/config@9e17d413dbe219f19d62538d9c06b5dbb5e9abf8 # v1.2.0
+        with:
+          command: apply
+          railway-token: ${{ secrets.RAILWAY_TOKEN }}

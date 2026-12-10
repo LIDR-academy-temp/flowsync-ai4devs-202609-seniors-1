@@ -13,8 +13,17 @@ SHELL := /bin/bash
 BACKEND  := backend
 FRONTEND := frontend
 
+# Imagen Docker del backend (backend/Dockerfile). El puerto publicado en el host se
+# puede cambiar: make image-run IMAGE_PORT=3335
+IMAGE_PORT      ?= 3334
+IMAGE_NAME      := flowsync-api:local
+IMAGE_CONTAINER := flowsync-api-local
+
+# actionlint oficial, fijado por version. Se ejecuta en Docker: no se instala en la maquina.
+ACTIONLINT_IMAGE := rhysd/actionlint:1.7.12
+
 .DEFAULT_GOAL := help
-.PHONY: test-unit test-e2e ui test-ui test-web hooks help setup start install env db-up db-down migrate seed db-readonly copia-produccion test clean
+.PHONY: test-unit test-e2e ui test-ui test-web hooks help setup start install env db-up db-down migrate seed db-readonly copia-produccion test clean image image-run image-stop ci-lint
 
 # La ayuda se genera a partir de los comentarios `## ...` de cada target, para
 # que no haya un segundo listado que mantener a mano y que pueda divergir.
@@ -67,9 +76,17 @@ env:
 
 # `--wait` bloquea hasta que los dos healthchecks pasan: la imagen crea la base
 # la primera vez y no acepta conexiones mientras tanto.
+#
+# DB_EXTERNA=1 salta compose: la base ya la pone otro. Es el caso de la CI, donde
+# `.github/workflows/ci.yml` declara PostgreSQL como servicio en el 54411 y el
+# `db-test` de compose chocaria con el en ese puerto. En local no se define nunca.
 db-up: ## Levanta las bases de desarrollo (54410) y de pruebas (54411)
-	@echo "🐘 Levantando PostgreSQL (db y db-test)..."
-	@docker compose up -d --wait db db-test
+	@if [ -n "$(DB_EXTERNA)" ]; then \
+		echo "🐘 DB_EXTERNA definida: la base la pone otro (servicio de CI); no se levanta compose."; \
+	else \
+		echo "🐘 Levantando PostgreSQL (db y db-test)..."; \
+		docker compose up -d --wait db db-test; \
+	fi
 
 # Sin `-v`: el volumen de desarrollo se conserva. La de pruebas es tmpfs y se vacía sola.
 db-down: ## Para las bases (la de desarrollo conserva sus datos)
@@ -152,6 +169,62 @@ test-web: ## Corre el recorrido de navegador (Playwright; necesita la aplicació
 hooks: ## Activa los hooks de git del repo (pre-push: make test-ui); una vez por clon
 	@git config core.hooksPath .githooks
 	@echo "✅ Hooks activados (core.hooksPath = .githooks). Antes de cada push correrá: make test-ui"
+
+# ---------------------------------------------------------------------------
+# imagen del backend (backend/Dockerfile)
+# ---------------------------------------------------------------------------
+
+image: ## Construye la imagen Docker del backend (flowsync-api:local)
+	@docker build -t $(IMAGE_NAME) $(BACKEND)
+
+# Las variables salen de backend/.env (`--env-file`); los `-e` posteriores las pisan.
+# La imagen no lleva ningun .env, asi que sin ese fichero no arranca.
+# `--add-host=host.docker.internal:host-gateway` hace que ese nombre exista tambien en
+# Linux (Docker Desktop ya lo trae). LIMITACION CONOCIDA EN LINUX: ese nombre apunta
+# a la IP del puente docker0 (172.17.0.1), no a loopback, y el servicio `db` de
+# compose.yaml solo publica en 127.0.0.1 (a proposito, ver alli). Resultado: el
+# contenedor arranca y la raiz contesta, pero lo que toque la base falla con
+# ECONNREFUSED hasta que la base escuche tambien en esa interfaz.
+# El `curl` espera a que el servidor conteste (Adonis tarda un par de segundos en
+# arrancar) y despues imprime la respuesta de la raiz.
+image-run: ## Arranca la imagen en segundo plano en IMAGE_PORT (3334) y hace curl a la raiz
+	@if [ ! -f $(BACKEND)/.env ]; then \
+		echo "❌ Falta $(BACKEND)/.env. Ejecuta primero: make env"; exit 1; \
+	fi
+	@if ! docker image inspect $(IMAGE_NAME) >/dev/null 2>&1; then \
+		echo "❌ No existe la imagen $(IMAGE_NAME). Ejecuta primero: make image"; exit 1; \
+	fi
+	@echo "🐳 Arrancando $(IMAGE_CONTAINER) en http://localhost:$(IMAGE_PORT)..."
+	@docker run -d --name $(IMAGE_CONTAINER) \
+		-p $(IMAGE_PORT):3333 \
+		--add-host=host.docker.internal:host-gateway \
+		--env-file $(BACKEND)/.env \
+		-e HOST=0.0.0.0 \
+		-e DB_HOST=host.docker.internal \
+		-e APP_URL=http://localhost:$(IMAGE_PORT) \
+		$(IMAGE_NAME) >/dev/null
+	@for i in $$(seq 1 30); do \
+		curl -s -o /dev/null http://localhost:$(IMAGE_PORT)/ && break; \
+		sleep 1; \
+	done; \
+	curl -s http://localhost:$(IMAGE_PORT)/; echo
+
+image-stop: ## Para y elimina el contenedor flowsync-api-local
+	@if docker inspect $(IMAGE_CONTAINER) >/dev/null 2>&1; then \
+		docker stop $(IMAGE_CONTAINER) >/dev/null && docker rm $(IMAGE_CONTAINER) >/dev/null \
+			&& echo "🛑 $(IMAGE_CONTAINER) parado y eliminado."; \
+	else \
+		echo "No hay contenedor $(IMAGE_CONTAINER)."; \
+	fi
+
+# ---------------------------------------------------------------------------
+# CI
+# ---------------------------------------------------------------------------
+
+# Sin argumentos, actionlint busca el proyecto subiendo desde el directorio de trabajo
+# y valida todo .github/workflows/. La raiz se monta de solo lectura: no escribe nada.
+ci-lint: ## Valida los workflows de .github/workflows/ con actionlint (imagen oficial en Docker)
+	@docker run --rm -v "$(CURDIR):/repo:ro" -w /repo $(ACTIONLINT_IMAGE) -color
 
 # ---------------------------------------------------------------------------
 # start
