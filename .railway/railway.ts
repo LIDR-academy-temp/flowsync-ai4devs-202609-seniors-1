@@ -11,7 +11,7 @@
 import { defineRailway, github, image, preserve, project, service, volume } from 'railway/iac'
 
 // Quien despliegue desde su fork cambia SOLO esta línea.
-const REPOSITORIO = 'LIDR-academy/flowsync-ai4devs-fundacional'
+const REPOSITORIO = 'jhonjairoroa87/flowsync-ai4devs-202609-seniors-1'
 
 export default defineRailway(() => {
   // -------------------------------------------------------------------------
@@ -40,7 +40,7 @@ export default defineRailway(() => {
   // -------------------------------------------------------------------------
   const api = service('api', {
     source: github(REPOSITORIO, {
-      branch: 'main',
+      branch: 'pipeline-JR-2',
       // Railway construye desde aquí y encuentra `backend/Dockerfile`.
       rootDirectory: 'backend',
     }),
