@@ -1,0 +1,229 @@
+# El pipeline: cinco trabajos, cada uno con la pregunta que responde escrita encima.
+#
+# Los dos de infraestructura necesitan el secreto RAILWAY_TOKEN en el repositorio
+# (Settings → Secrets and variables → Actions): un token de proyecto de Railway.
+name: CI
+
+# Sin filtros de ruta a propósito: un `paths: .railway/**` aquí impediría que
+# test, image y lint-workflows corrieran en los demás cambios. Ese filtro está
+# dentro de los trabajos de infraestructura.
+#
+# `closed` existe solo para infra-apply; los otros cuatro se saltan ese evento.
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, closed]
+  push:
+    branches: [main]
+
+# Ningún permiso por defecto: cada trabajo declara los suyos.
+permissions: {}
+
+# Otro push a la misma rama cancela la ejecución anterior, salvo si es un cierre.
+# El cierre lleva grupo propio, por pull request, porque al fusionar llegan a la
+# vez el `closed` y el push a main, y en un `closed` fusionado `github.ref` puede
+# ser también main: compartiendo grupo, ese push cancelaría un infra-apply a medias.
+concurrency:
+  group: ci-${{ github.event.action == 'closed' && format('cierre-{0}', github.event.pull_request.number) || github.ref }}
+  cancel-in-progress: ${{ github.event.action != 'closed' }}
+
+jobs:
+  # ¿La suite del backend pasa en una máquina limpia?
+  test:
+    if: github.event.action != 'closed'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    services:
+      # Lo mismo que `db-test` en compose.yaml, incluido el healthcheck por TCP.
+      postgres:
+        image: pgvector/pgvector:pg17
+        env:
+          POSTGRES_USER: flowsync
+          POSTGRES_PASSWORD: flowsync
+          POSTGRES_DB: flowsync_test
+        ports:
+          - 54411:5432
+        options: >-
+          --health-cmd "pg_isready -h 127.0.0.1 -U flowsync -d flowsync_test"
+          --health-interval 2s
+          --health-timeout 3s
+          --health-retries 30
+          --health-start-period 5s
+    env:
+      # La base ya la pone el servicio de arriba: sin esto, `make test` levantaría
+      # db-test con Compose y chocaría con él en el 54411.
+      DB_EXTERNA: 1
+      # Lo que exige `start/env.ts` y no está en `.env.test`. Ninguna es un
+      # secreto: `APP_KEY` existe solo para que la validación pase. `NODE_ENV`
+      # hace además que las dos migraciones de `make test` vayan a la de pruebas,
+      # la única base que hay aquí.
+      NODE_ENV: test
+      PORT: 3333
+      HOST: 127.0.0.1
+      LOG_LEVEL: silent
+      APP_KEY: clave-de-ci-sin-valor-secreto
+      APP_URL: http://127.0.0.1:3333
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: backend/package-lock.json
+
+      - name: Instalar dependencias del backend
+        run: npm ci
+        working-directory: backend
+
+      # Sin pipefail, el código de salida sería el de `tee` y un rojo pasaría por verde.
+      - name: Pasar la suite
+        run: |
+          set -o pipefail
+          make test 2>&1 | tee "$RUNNER_TEMP/make-test.log"
+
+      # Lee la línea `Tests  68 passed, 1 failed (69)` que escribe Japa al acabar.
+      # Si no está (no se llegó a ejecutar ningún test), lo dice: un cero inventado
+      # se leería como un resultado.
+      - name: Publicar el recuento de tests
+        if: always()
+        run: |
+          recuento=$(sed 's/\x1b\[[0-9;]*m//g' "$RUNNER_TEMP/make-test.log" 2>/dev/null \
+            | grep -aE '^ *Tests +[0-9]+ .*\([0-9]+\) *$' | tail -n 1 || true)
+          {
+            echo '## Suite del backend'
+            echo
+            if [ -n "$recuento" ]; then
+              echo "$recuento"
+            else
+              echo 'No se ha podido leer el recuento de tests: mira el registro del trabajo.'
+            fi
+          } >> "$GITHUB_STEP_SUMMARY"
+
+  # ¿El artefacto se puede fabricar desde cero?
+  #
+  # Límite: afirma que la imagen se construye, no que arranque. El contenedor no
+  # se llega a ejecutar, así que un fallo de arranque pasa por aquí en verde.
+  image:
+    if: github.event.action != 'closed'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Construir la imagen
+        run: make image
+
+  # ¿Los propios archivos del pipeline son válidos?
+  lint-workflows:
+    if: github.event.action != 'closed'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Validar los workflows
+        run: make ci-lint
+
+  # ¿Qué cambiaría en la infraestructura si este cambio se fusiona?
+  #
+  # Un PR desde un fork no ve los secretos, y sin RAILWAY_TOKEN la acción fallaría
+  # sin explicar por qué: se salta. Y solo contra main, porque es lo único que
+  # aplica infra-apply.
+  infra-plan:
+    if: >-
+      github.event_name == 'pull_request' &&
+      github.event.action != 'closed' &&
+      github.event.pull_request.base.ref == 'main' &&
+      github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      # Escritura: la acción publica el plan como comentario del pull request y lo
+      # actualiza en cada push. Sirve también para listar sus archivos.
+      pull-requests: write
+    steps:
+      # `previous_filename` cuenta los archivos que salen de .railway/ al moverlos.
+      # La lista se guarda antes de buscar en ella para que un fallo de la API tire
+      # el trabajo en vez de leerse como un «no». La API no pasa de 3000 archivos:
+      # por encima no se puede descartar nada y cuenta como que sí.
+      - name: Comprobar si el pull request toca .railway/
+        id: railway
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ARCHIVOS: repos/${{ github.repository }}/pulls/${{ github.event.pull_request.number }}/files?per_page=100
+          TOTAL: ${{ github.event.pull_request.changed_files }}
+        run: |
+          gh api --paginate "$ARCHIVOS" --jq '.[] | .filename, (.previous_filename // empty)' > "$RUNNER_TEMP/archivos.txt"
+          if [ "$TOTAL" -gt 3000 ] || grep -q '^\.railway/' "$RUNNER_TEMP/archivos.txt"; then
+            echo 'toca=true' >> "$GITHUB_OUTPUT"
+          else
+            echo 'toca=false' >> "$GITHUB_OUTPUT"
+            echo 'No toca .railway/: no hay nada que planear.'
+          fi
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        if: steps.railway.outputs.toca == 'true'
+
+      - uses: railwayapp/config@9e17d413dbe219f19d62538d9c06b5dbb5e9abf8 # v1.2.0
+        if: steps.railway.outputs.toca == 'true'
+        with:
+          command: plan
+          railway-token: ${{ secrets.RAILWAY_TOKEN }}
+          comment: true
+
+  # ¿Lo que se ha fusionado queda aplicado, y es lo mismo que decía el plan?
+  #
+  # No vuelve a calcular nada: la acción baja el plan que infra-plan guardó para
+  # este pull request y aplica ese. Si la infraestructura o `.railway/` han
+  # cambiado desde entonces, falla en vez de aplicar algo que nadie revisó.
+  #
+  # Sin `timeout-minutes` a propósito: agotarlo cortaría un apply a medias.
+  infra-apply:
+    if: >-
+      github.event_name == 'pull_request' &&
+      github.event.action == 'closed' &&
+      github.event.pull_request.merged == true &&
+      github.event.pull_request.base.ref == 'main' &&
+      github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    # Nada de escritura: lo que cambia está en Railway, y a eso llega el token.
+    permissions:
+      contents: read
+      # Para bajar el plan, que es un artefacto de la ejecución de infra-plan.
+      actions: read
+      # Para listar los archivos del pull request.
+      pull-requests: read
+    steps:
+      # El mismo filtro que en infra-plan.
+      - name: Comprobar si el pull request toca .railway/
+        id: railway
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ARCHIVOS: repos/${{ github.repository }}/pulls/${{ github.event.pull_request.number }}/files?per_page=100
+          TOTAL: ${{ github.event.pull_request.changed_files }}
+        run: |
+          gh api --paginate "$ARCHIVOS" --jq '.[] | .filename, (.previous_filename // empty)' > "$RUNNER_TEMP/archivos.txt"
+          if [ "$TOTAL" -gt 3000 ] || grep -q '^\.railway/' "$RUNNER_TEMP/archivos.txt"; then
+            echo 'toca=true' >> "$GITHUB_OUTPUT"
+          else
+            echo 'toca=false' >> "$GITHUB_OUTPUT"
+            echo 'No toca .railway/: no hay nada que aplicar.'
+          fi
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        if: steps.railway.outputs.toca == 'true'
+        with:
+          ref: ${{ github.event.pull_request.merge_commit_sha }}
+
+      - uses: railwayapp/config@9e17d413dbe219f19d62538d9c06b5dbb5e9abf8 # v1.2.0
+        if: steps.railway.outputs.toca == 'true'
+        with:
+          command: apply
+          railway-token: ${{ secrets.RAILWAY_TOKEN }}
