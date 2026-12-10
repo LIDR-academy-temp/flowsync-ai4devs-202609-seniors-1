@@ -228,6 +228,17 @@ image-stop: ## Para y elimina el contenedor de la API (la imagen se conserva)
 	@docker rm -f flowsync-api-local
 
 # ---------------------------------------------------------------------------
+# integración continua (.github/workflows/)
+# ---------------------------------------------------------------------------
+
+.PHONY: ci-lint
+
+# actionlint va en su imagen oficial: no hay nada que instalar. El repositorio se
+# monta de solo lectura y el código de salida de actionlint es el de la receta.
+ci-lint: ## Valida los workflows de GitHub Actions con actionlint (en Docker)
+	@docker run --rm -v "$(CURDIR):/repo:ro" -w /repo rhysd/actionlint:1.7.12 -color
+
+# ---------------------------------------------------------------------------
 # clean
 # ---------------------------------------------------------------------------
 
