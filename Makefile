@@ -14,7 +14,7 @@ BACKEND  := backend
 FRONTEND := frontend
 
 .DEFAULT_GOAL := help
-.PHONY: test-unit test-e2e ui test-ui test-web hooks help setup start install env db-up db-down migrate seed db-readonly copia-produccion test clean image image-run image-stop
+.PHONY: test-unit test-e2e ui test-ui test-web hooks help setup start install env db-up db-down migrate seed db-readonly copia-produccion test clean image image-run image-stop ci-lint
 
 # La ayuda se genera a partir de los comentarios `## ...` de cada target, para
 # que no haya un segundo listado que mantener a mano y que pueda divergir.
@@ -193,6 +193,20 @@ image-stop: ## Para y borra el contenedor de la imagen
 	else \
 		echo "ℹ️  $(IMAGE_CONTAINER) no existe, nada que parar."; \
 	fi
+
+# ---------------------------------------------------------------------------
+# CI: lint de los workflows
+# ---------------------------------------------------------------------------
+
+# actionlint desde su imagen oficial, con versión fija: nada que instalar en el
+# host y el mismo resultado en local que en el trabajo `lint-workflows` de ci.yml.
+# Sin argumentos revisa todo .github/workflows/ (y con shellcheck, que la imagen
+# trae, los `run:`). MSYS_NO_PATHCONV evita que Git Bash en Windows reescriba
+# `/repo` como una ruta de Windows; en el resto de sistemas no hace nada.
+ACTIONLINT_IMAGE := rhysd/actionlint:1.7.12
+
+ci-lint: ## Valida los workflows de .github/workflows/ con actionlint (en Docker)
+	@MSYS_NO_PATHCONV=1 docker run --rm -v "$(CURDIR):/repo" -w /repo $(ACTIONLINT_IMAGE) -color
 
 # ---------------------------------------------------------------------------
 # start
