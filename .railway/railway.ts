@@ -32,6 +32,11 @@ export default defineRailway(() => {
       POSTGRES_DB: 'flowsync',
       // Se fija en la plataforma y se conserva; nunca se escribe aquí.
       POSTGRES_PASSWORD: preserve(),
+      // Un volumen de Railway trae `lost+found` en la raíz del punto de montaje,
+      // e `initdb` se niega a inicializar un directorio que no está vacío. Los
+      // datos van a una subcarpeta del volumen. En local no hace falta: el
+      // volumen de Docker llega vacío.
+      PGDATA: '/var/lib/postgresql/data/pgdata',
     },
   })
 
