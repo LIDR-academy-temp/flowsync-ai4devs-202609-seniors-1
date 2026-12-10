@@ -1,0 +1,9 @@
+node_modules
+build
+tmp
+
+# Secretos: ningún .env, en ninguna carpeta, entra en el contexto
+.env
+.env.*
+**/.env
+**/.env.*

@@ -1,0 +1,268 @@
+# Integración continua de FlowSync. Cinco trabajos independientes, cada uno
+# responde a una pregunta:
+#
+#   test            ¿la suite del backend pasa en una máquina limpia?
+#   image           ¿la imagen se puede fabricar desde cero?
+#   lint-workflows  ¿los workflows son válidos?
+#   infra-plan      ¿qué cambiaría en Railway si se fusiona el PR?
+#   infra-apply     aplicar en Railway lo que se aprobó al fusionar
+#
+# Los de infraestructura necesitan el secreto RAILWAY_TOKEN y solo actúan si el
+# PR toca `.railway/`. Los otros tres no dependen de ningún secreto.
+#
+# Las acciones van fijadas por SHA de commit, con su etiqueta al lado.
+name: CI
+
+on:
+  push:
+    branches: ['**']
+  pull_request:
+    # `closed` es solo para `infra-apply`: los demás trabajos lo descartan.
+    types: [opened, synchronize, reopened, closed]
+
+# Nada por defecto: cada trabajo declara lo suyo.
+permissions: {}
+
+# Un push nuevo cancela la ejecución anterior de la misma rama o del mismo PR.
+# El cierre de un PR va en un grupo aparte y no cancela nada, para que ninguna
+# ejecución corte un `infra-apply` a medias.
+#
+# `infra-apply` no tiene grupo propio a propósito: uno compartido descartaría el
+# apply que estuviera en espera al llegar otro. Si dos coinciden, Railway
+# rechaza el plan que se haya quedado viejo.
+concurrency:
+  group: ci-${{ github.event.action == 'closed' && 'closed' || github.event_name }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event.action != 'closed' }}
+
+jobs:
+  test:
+    name: test
+    if: github.event.action != 'closed'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+
+    services:
+      postgres:
+        image: pgvector/pgvector:pg17
+        env:
+          POSTGRES_USER: flowsync
+          POSTGRES_PASSWORD: flowsync
+          POSTGRES_DB: flowsync_test
+        ports:
+          - 54411:5432
+        # Por TCP, como en compose.yaml: por el socket, el servidor temporal del
+        # primer arranque respondería "sano" antes de tiempo.
+        options: >-
+          --health-cmd "pg_isready -h 127.0.0.1 -U flowsync -d flowsync_test"
+          --health-interval 2s
+          --health-timeout 3s
+          --health-retries 30
+
+    # Solo lo que `start/env.ts` exige y `backend/.env.test` no trae. Las DB_* y
+    # SESSION_DRIVER no se declaran: el entorno del proceso pisaría al fichero.
+    # Con NODE_ENV=test, las dos migraciones de `make migrate` cargan .env.test y
+    # van contra el servicio. Nada de esto es secreto.
+    env:
+      NODE_ENV: test
+      PORT: 3333
+      HOST: 127.0.0.1
+      LOG_LEVEL: silent
+      APP_KEY: clave-de-ci-sin-valor-secreto
+      APP_URL: http://127.0.0.1:3333
+
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: backend/package-lock.json
+
+      - name: Instalar dependencias del backend
+        run: npm ci
+        working-directory: backend
+
+      # `make test` pasa por `db-up`, que levantaría `db-test` en el 54411, ya
+      # ocupado por el servicio. Este añadido de Compose le quita el puerto: el
+      # contenedor arranca sin publicarse y las pruebas usan el servicio.
+      - name: Dejar el puerto 54411 al contenedor de servicio
+        run: |
+          printf 'services:\n  db-test:\n    ports: !reset []\n' > "$RUNNER_TEMP/compose.ci.yaml"
+          echo "COMPOSE_FILE=compose.yaml:$RUNNER_TEMP/compose.ci.yaml" >> "$GITHUB_ENV"
+
+      # `shell: bash` activa pipefail: sin él, el código de salida sería el de
+      # `tee` y una suite en rojo saldría en verde.
+      - name: Tests
+        shell: bash
+        run: make test 2>&1 | tee "$RUNNER_TEMP/make-test.log"
+
+      - name: Publicar el recuento de tests
+        if: ${{ !cancelled() }}
+        shell: bash
+        run: |
+          # La línea de resumen de Japa, sin colores. Ejemplo:
+          #    Tests  2 failed, 40 passed, 1 skipped (43)
+          log="$RUNNER_TEMP/make-test.log"
+          linea=""
+          if [ -f "$log" ]; then
+            linea=$(sed -E 's/\x1B\[[0-9;]*[A-Za-z]//g' "$log" \
+              | grep -E '^[[:space:]]*Tests[[:space:]]+.*\([0-9]+\)[[:space:]]*$' \
+              | tail -n 1 || true)
+          fi
+
+          if [ -z "$linea" ]; then
+            printf '## Tests del backend\n\nRecuento no disponible: la suite no llegó a imprimir su resumen.\n' >> "$GITHUB_STEP_SUMMARY"
+            echo "::warning::No se ha encontrado el resumen de la suite; no hay recuento."
+            exit 0
+          fi
+
+          cuenta() { grep -oE "[0-9]+ $1" <<<"$linea" | grep -oE '^[0-9]+' || echo 0; }
+          total=$(grep -oE '\([0-9]+\)' <<<"$linea" | tail -n 1 | tr -d '()')
+          superados=$(cuenta passed)
+          fallidos=$(cuenta failed)
+          omitidos=$(cuenta skipped)
+          pendientes=$(cuenta todo)
+          regresiones=$(cuenta regression)
+
+          {
+            echo "## Tests del backend"
+            echo
+            echo "| Total | Ejecutados | Superados | Fallidos | Omitidos | Todo | Regresión |"
+            echo "|---:|---:|---:|---:|---:|---:|---:|"
+            echo "| $total | $((total - omitidos - pendientes)) | $superados | $fallidos | $omitidos | $pendientes | $regresiones |"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+  # Este trabajo SOLO comprueba que la imagen se construye. NO la arranca, así
+  # que no garantiza que la aplicación arranque ni funcione dentro del
+  # contenedor. Tampoco la publica en ningún registro.
+  image:
+    name: image
+    if: github.event.action != 'closed'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Construir la imagen
+        run: make image
+
+  lint-workflows:
+    name: lint-workflows
+    if: github.event.action != 'closed'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: actionlint
+        run: make ci-lint
+
+  # Un filtro `paths` en `on:` dejaría sin ejecutar los trabajos generales, y el
+  # `if` de un trabajo no ve los ficheros cambiados. Por eso los dos trabajos de
+  # infraestructura preguntan por ellos en su primer paso: si el PR no toca
+  # `.railway/`, terminan en verde sin llamar a Railway.
+  infra-plan:
+    name: infra-plan
+    # Nunca desde un fork: no ve el secreto ni debe verlo.
+    if: >-
+      github.event_name == 'pull_request' &&
+      github.event.action != 'closed' &&
+      github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      pull-requests: write # publicar el plan como comentario del PR
+    steps:
+      - name: ¿El PR toca .railway/?
+        id: cambios
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+        run: |
+          # También el nombre anterior: sacar un fichero de .railway/ es un cambio.
+          ficheros=$(gh api --paginate "repos/$GITHUB_REPOSITORY/pulls/$PR_NUMBER/files?per_page=100" \
+            --jq '.[] | .filename, (.previous_filename // empty)')
+          if grep -q '^\.railway/' <<<"$ficheros"; then
+            echo "infra=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "infra=false" >> "$GITHUB_OUTPUT"
+            echo "Sin cambios en \`.railway/\`: no hay nada que planificar." >> "$GITHUB_STEP_SUMMARY"
+          fi
+
+      # Sin `ref`: el plan se calcula sobre el resultado de fusionar el PR.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        if: steps.cambios.outputs.infra == 'true'
+        with:
+          persist-credentials: false
+
+      - uses: railwayapp/config@9e17d413dbe219f19d62538d9c06b5dbb5e9abf8 # v1.2.0
+        if: steps.cambios.outputs.infra == 'true'
+        with:
+          command: plan
+          railway-token: ${{ secrets.RAILWAY_TOKEN }}
+          # La misma versión en plan y apply, en vez de `latest`.
+          cli-version: 5.77.1
+
+  infra-apply:
+    name: infra-apply
+    # Fusionado de verdad (no solo cerrado), desde este repositorio y hacia la
+    # rama principal: fusionar en una rama de trabajo no toca Railway.
+    if: >-
+      github.event_name == 'pull_request' &&
+      github.event.action == 'closed' &&
+      github.event.pull_request.merged == true &&
+      github.event.pull_request.head.repo.full_name == github.repository &&
+      github.event.pull_request.base.ref == github.event.repository.default_branch
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      actions: read # descargar el plan que guardó `infra-plan`
+      pull-requests: read # listar los ficheros del PR
+    steps:
+      - name: ¿El PR toca .railway/?
+        id: cambios
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+        run: |
+          ficheros=$(gh api --paginate "repos/$GITHUB_REPOSITORY/pulls/$PR_NUMBER/files?per_page=100" \
+            --jq '.[] | .filename, (.previous_filename // empty)')
+          if grep -q '^\.railway/' <<<"$ficheros"; then
+            echo "infra=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "infra=false" >> "$GITHUB_OUTPUT"
+            echo "Sin cambios en \`.railway/\`: no hay nada que aplicar." >> "$GITHUB_STEP_SUMMARY"
+          fi
+
+      # El commit que quedó en la rama principal, no la cabeza del PR. La acción
+      # aplica el plan guardado y falla si `.railway/` o el entorno han cambiado
+      # desde que se calculó.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        if: steps.cambios.outputs.infra == 'true'
+        with:
+          ref: ${{ github.event.pull_request.merge_commit_sha }}
+          persist-credentials: false
+
+      - uses: railwayapp/config@9e17d413dbe219f19d62538d9c06b5dbb5e9abf8 # v1.2.0
+        if: steps.cambios.outputs.infra == 'true'
+        with:
+          command: apply
+          railway-token: ${{ secrets.RAILWAY_TOKEN }}
+          cli-version: 5.77.1
