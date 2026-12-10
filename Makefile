@@ -14,7 +14,7 @@ BACKEND  := backend
 FRONTEND := frontend
 
 .DEFAULT_GOAL := help
-.PHONY: test-unit test-e2e ui test-ui test-web hooks help setup start install env db-up db-down migrate seed db-readonly copia-produccion test clean
+.PHONY: test-unit test-e2e ui test-ui test-web hooks help setup start install env db-up db-down migrate seed db-readonly copia-produccion test image image-run image-stop ci-lint clean
 
 # La ayuda se genera a partir de los comentarios `## ...` de cada target, para
 # que no haya un segundo listado que mantener a mano y que pueda divergir.
@@ -67,9 +67,17 @@ env:
 
 # `--wait` bloquea hasta que los dos healthchecks pasan: la imagen crea la base
 # la primera vez y no acepta conexiones mientras tanto.
+#
+# Con DB_EXTERNA=1 la base la pone otro y aquí no se levanta nada. Lo usa el
+# trabajo `test` de .github/workflows/ci.yml, donde PostgreSQL es un contenedor
+# de servicio en el mismo puerto que publica db-test.
 db-up: ## Levanta las bases de desarrollo (54410) y de pruebas (54411)
-	@echo "🐘 Levantando PostgreSQL (db y db-test)..."
-	@docker compose up -d --wait db db-test
+	@if [ "$(DB_EXTERNA)" = "1" ]; then \
+		echo "🐘 DB_EXTERNA=1: no se levanta PostgreSQL, se usa el que ya hay."; \
+	else \
+		echo "🐘 Levantando PostgreSQL (db y db-test)..."; \
+		docker compose up -d --wait db db-test; \
+	fi
 
 # Sin `-v`: el volumen de desarrollo se conserva. La de pruebas es tmpfs y se vacía sola.
 db-down: ## Para las bases (la de desarrollo conserva sus datos)
@@ -195,6 +203,49 @@ start: db-up ## Levanta las bases, el backend y el frontend
 	( cd $(FRONTEND) && npm run dev; \
 	  echo ""; echo "⚠️  El frontend se ha parado. Cerrando el backend."; kill -INT 0 ) & \
 	wait
+
+# ---------------------------------------------------------------------------
+# imagen de la API (backend/Dockerfile)
+# ---------------------------------------------------------------------------
+
+IMAGE           := flowsync-api:local
+IMAGE_CONTAINER := flowsync-api-local
+# Otro puerto: make image-run IMAGE_PORT=<puerto>
+IMAGE_PORT      ?= 3334
+
+image: ## Construye la imagen de la API (flowsync-api:local)
+	@docker build -t $(IMAGE) $(BACKEND)
+
+# Los -e pisan al fichero de entorno. HOST y DB_HOST, porque dentro del
+# contenedor localhost es el propio contenedor; APP_URL, porque Docker no expande
+# el ${HOST}:${PORT} que usa ese fichero.
+# NODE_ENV también: con el `development` de backend/.env, config/logger.ts carga
+# pino-pretty, que es dependencia de desarrollo y no viaja en la imagen.
+# --add-host: en Linux, sin Docker Desktop, host.docker.internal no existe si no
+# se declara. Los reintentos del curl esperan a que el servidor acabe de arrancar.
+image-run: ## Arranca la imagen en segundo plano (puerto IMAGE_PORT, por defecto 3334)
+	@docker run -d --name $(IMAGE_CONTAINER) \
+		-p $(IMAGE_PORT):3333 \
+		--add-host=host.docker.internal:host-gateway \
+		--env-file $(BACKEND)/.env \
+		-e HOST=0.0.0.0 \
+		-e DB_HOST=host.docker.internal \
+		-e APP_URL=http://localhost:$(IMAGE_PORT) \
+		-e NODE_ENV=production \
+		$(IMAGE)
+	@curl -s --retry 15 --retry-delay 1 --retry-all-errors http://localhost:$(IMAGE_PORT)/ \
+		|| { echo "❌ No responde. Mira: docker logs $(IMAGE_CONTAINER)"; exit 1; }
+
+image-stop: ## Para y borra el contenedor de image-run
+	@docker stop $(IMAGE_CONTAINER)
+	@docker rm $(IMAGE_CONTAINER)
+
+# ---------------------------------------------------------------------------
+# pipeline (.github/workflows/)
+# ---------------------------------------------------------------------------
+
+ci-lint: ## Valida los workflows de .github/workflows/ con actionlint
+	@docker run --rm -v "$(CURDIR):/repo:ro" -w /repo rhysd/actionlint:1.7.12 -color
 
 # ---------------------------------------------------------------------------
 # clean
