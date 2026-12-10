@@ -1,0 +1,10 @@
+# Lo que no entra en el contexto de construcción de la imagen (backend/Dockerfile).
+
+# Dependencias y artefactos: se instalan y se compilan dentro de la imagen.
+node_modules
+build
+tmp
+
+# Cualquier .env, en cualquier carpeta: la configuración entra al arrancar.
+**/.env
+**/.env.*
