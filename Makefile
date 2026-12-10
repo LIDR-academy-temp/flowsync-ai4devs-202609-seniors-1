@@ -14,7 +14,7 @@ BACKEND  := backend
 FRONTEND := frontend
 
 .DEFAULT_GOAL := help
-.PHONY: test-unit test-e2e ui test-ui test-web hooks help setup start install env db-up db-down migrate seed db-readonly copia-produccion test image image-run image-stop clean
+.PHONY: test-unit test-e2e ui test-ui test-web hooks help setup start install env db-up db-down migrate seed db-readonly copia-produccion test image image-run image-stop ci-lint clean
 
 # La ayuda se genera a partir de los comentarios `## ...` de cada target, para
 # que no haya un segundo listado que mantener a mano y que pueda divergir.
@@ -198,6 +198,20 @@ image-stop: ## Para y borra el contenedor de la imagen
 	@docker stop $(IMAGE_CONTAINER) >/dev/null
 	@docker rm $(IMAGE_CONTAINER) >/dev/null
 	@echo "🧹 $(IMAGE_CONTAINER) parado y borrado."
+
+# ---------------------------------------------------------------------------
+# pipeline (.github/workflows/)
+# ---------------------------------------------------------------------------
+
+# El MISMO comando en local y en el trabajo `lint-workflows` de ci.yml, y el que
+# lanza el hook `.claude/hooks/workflow-valido.sh` al tocar un workflow.
+# Sin instalar nada: la imagen oficial ya trae actionlint y shellcheck, que es
+# el que revisa los `run:`. Monta la raíz en solo lectura; actionlint busca por
+# su cuenta en `.github/workflows/`.
+ACTIONLINT_IMAGE := rhysd/actionlint:1.7.12
+
+ci-lint: ## Valida los workflows de .github/workflows/ con actionlint (en Docker)
+	@docker run --rm -v "$(CURDIR)":/repo:ro --workdir /repo $(ACTIONLINT_IMAGE) -color
 
 # ---------------------------------------------------------------------------
 # start
