@@ -1,0 +1,9 @@
+{
+  "name": "flowsync-railway",
+  "private": true,
+  "type": "module",
+  "description": "SDK de .railway/railway.ts. Vive aquí y no en la raíz, que no tiene package.json a propósito.",
+  "dependencies": {
+    "railway": "3.20.3"
+  }
+}
