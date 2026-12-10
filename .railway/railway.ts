@@ -18,12 +18,21 @@ import {
 } from "railway/iac";
 
 // Repositorio desde el que se construye la API. Quien despliegue desde su fork
-// cambia solo esta línea.
-const REPO = "LIDR-academy/flowsync-ai4devs-fundacional";
+// cambia solo esta línea. La cuenta de Railway tiene que poder leerlo (su app
+// de GitHub instalada con acceso al repositorio): el original,
+// LIDR-academy/flowsync-ai4devs-fundacional, es privado, y contra él el apply
+// falla al fijar el origen de `api`.
+const REPO = "jhonjairoroa87/flowsync-ai4devs-202609-seniors-1";
 
 export default defineRailway(() => {
-  // Datos de PostgreSQL. Se monta en el servicio `db`.
-  const dbData = volume("db-data");
+  // Datos de PostgreSQL. Se monta en el servicio `db`. Región y tamaño, los
+  // que Railway le dio al crearlo: sin declararlos, cada plan propone
+  // ponerlos a nulo y lo marca como destructivo. Subir `sizeMB` es un
+  // redimensionado sin pérdida; bajarlo o cambiar la región, no.
+  const dbData = volume("db-data", {
+    region: "iad",
+    sizeMB: 500,
+  });
 
   // La misma imagen que `compose.yaml` en local (PostgreSQL 17 con pgvector),
   // no la plantilla de Postgres de la plataforma, que va en otra versión mayor.
@@ -46,7 +55,9 @@ export default defineRailway(() => {
   // La API de `backend/`, construida con su `Dockerfile`.
   const api = service("api", {
     source: github(REPO, {
-      branch: "main",
+      // Provisional: el Dockerfile aún no está en `main`. Volver a "main" en
+      // cuanto se fusione pipeline-JR.
+      branch: "pipeline-JR",
       rootDirectory: "backend",
     }),
     build: {
