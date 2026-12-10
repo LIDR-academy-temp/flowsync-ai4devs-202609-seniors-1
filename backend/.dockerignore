@@ -1,0 +1,16 @@
+# Lo que no entra en el contexto de construcción de la imagen (ver Dockerfile).
+
+# Se reinstalan dentro de la imagen con `npm ci`: las del host pueden ser de
+# otra plataforma (macOS frente a Linux de alpine).
+node_modules
+
+# Se regenera dentro de la imagen con `npm run build`.
+build
+
+tmp
+
+# Ningún fichero de entorno viaja a la imagen: la configuración entra al
+# arrancar el contenedor. `.env*` cubre `.env`, `.env.test`, `.env.example` y
+# cualquier `.env.<entorno>`.
+.env*
+**/.env*
