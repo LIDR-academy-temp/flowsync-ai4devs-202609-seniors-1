@@ -14,7 +14,7 @@ BACKEND  := backend
 FRONTEND := frontend
 
 .DEFAULT_GOAL := help
-.PHONY: test-unit test-e2e ui test-ui test-web hooks help setup start install env db-up db-down migrate seed db-readonly copia-produccion test clean
+.PHONY: test-unit test-e2e ui test-ui test-web hooks help setup start install env db-up db-down migrate seed db-readonly copia-produccion test image image-run image-stop clean
 
 # La ayuda se genera a partir de los comentarios `## ...` de cada target, para
 # que no haya un segundo listado que mantener a mano y que pueda divergir.
@@ -152,6 +152,52 @@ test-web: ## Corre el recorrido de navegador (Playwright; necesita la aplicació
 hooks: ## Activa los hooks de git del repo (pre-push: make test-ui); una vez por clon
 	@git config core.hooksPath .githooks
 	@echo "✅ Hooks activados (core.hooksPath = .githooks). Antes de cada push correrá: make test-ui"
+
+# ---------------------------------------------------------------------------
+# imagen de la API (backend/Dockerfile)
+# ---------------------------------------------------------------------------
+
+IMAGE           := flowsync-api:local
+IMAGE_CONTAINER := flowsync-api-local
+# 3334 y no 3333 para que la imagen pueda convivir con `make start`.
+IMAGE_PORT      ?= 3334
+
+image: ## Construye la imagen de la API (flowsync-api:local)
+	@echo "🐳 Construyendo $(IMAGE) desde $(BACKEND)/Dockerfile..."
+	@docker build -t $(IMAGE) $(BACKEND)
+
+# La configuración entra aquí, no en la imagen: `backend/.env` como fichero de
+# entorno y, encima, tres valores que dentro del contenedor tienen que ser otros:
+#   - HOST=0.0.0.0: con `localhost` el servidor solo escucha dentro del propio
+#     contenedor y el puerto publicado no llega a él.
+#   - DB_HOST=host.docker.internal: `localhost` es el contenedor, no el host
+#     donde `make db-up` publica la base.
+#   - APP_URL: Docker NO expande el `http://${HOST}:${PORT}` de `.env` y la
+#     aplicación rechaza el valor literal al arrancar.
+# `--add-host` hace que `host.docker.internal` exista también en Linux; en Docker
+# Desktop ya existe y no cambia nada.
+# Si ya hay un contenedor con ese nombre, `docker run` falla: antes, `make image-stop`.
+image-run: ## Arranca la imagen en segundo plano en IMAGE_PORT (por defecto 3334)
+	@if [ ! -f $(BACKEND)/.env ]; then \
+		echo "❌ Falta $(BACKEND)/.env. Ejecuta primero: make setup"; exit 1; \
+	fi
+	@echo "🐳 Arrancando $(IMAGE_CONTAINER) en http://localhost:$(IMAGE_PORT)..."
+	@docker run -d \
+		--name $(IMAGE_CONTAINER) \
+		--add-host=host.docker.internal:host-gateway \
+		-p $(IMAGE_PORT):3333 \
+		--env-file $(BACKEND)/.env \
+		-e HOST=0.0.0.0 \
+		-e DB_HOST=host.docker.internal \
+		-e APP_URL=http://localhost:$(IMAGE_PORT) \
+		$(IMAGE)
+	@sleep 2
+	@curl -s http://localhost:$(IMAGE_PORT)/; echo
+
+image-stop: ## Para y borra el contenedor de la imagen
+	@docker stop $(IMAGE_CONTAINER) >/dev/null
+	@docker rm $(IMAGE_CONTAINER) >/dev/null
+	@echo "🧹 $(IMAGE_CONTAINER) parado y borrado."
 
 # ---------------------------------------------------------------------------
 # start
