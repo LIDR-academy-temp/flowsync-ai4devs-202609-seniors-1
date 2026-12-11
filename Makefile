@@ -14,7 +14,7 @@ BACKEND  := backend
 FRONTEND := frontend
 
 .DEFAULT_GOAL := help
-.PHONY: test-unit test-e2e ui test-ui test-web hooks help setup start install env db-up db-down migrate seed db-readonly copia-produccion test clean
+.PHONY: test-unit test-e2e ui test-ui test-web hooks help setup start install env db-up db-down migrate seed db-readonly copia-produccion test clean image image-run image-stop
 
 # La ayuda se genera a partir de los comentarios `## ...` de cada target, para
 # que no haya un segundo listado que mantener a mano y que pueda divergir.
@@ -195,6 +195,37 @@ start: db-up ## Levanta las bases, el backend y el frontend
 	( cd $(FRONTEND) && npm run dev; \
 	  echo ""; echo "⚠️  El frontend se ha parado. Cerrando el backend."; kill -INT 0 ) & \
 	wait
+
+# ---------------------------------------------------------------------------
+# imagen Docker del API (backend/Dockerfile)
+# ---------------------------------------------------------------------------
+
+IMAGE      := flowsync-api:local
+CONTAINER  := flowsync-api-local
+IMAGE_PORT ?= 3334
+
+image: ## Construye la imagen del API (flowsync-api:local)
+	@docker build -t $(IMAGE) $(BACKEND)
+
+# Las variables salen de backend/.env y se pisan tres:
+#   - HOST=0.0.0.0: escuchando en localhost no se vería fuera del contenedor.
+#   - DB_HOST=host.docker.internal: dentro del contenedor, localhost es el propio
+#     contenedor. En Linux ese nombre no existe solo: lo crea --add-host.
+#   - APP_URL: Docker no expande el ${HOST}:${PORT} que usa backend/.env.
+# El curl reintenta mientras el servidor aún no acepta conexiones.
+image-run: ## Arranca la imagen en segundo plano en el puerto IMAGE_PORT (3334)
+	@docker run -d --name $(CONTAINER) \
+		-p $(IMAGE_PORT):3333 \
+		--add-host=host.docker.internal:host-gateway \
+		--env-file $(BACKEND)/.env \
+		-e HOST=0.0.0.0 \
+		-e DB_HOST=host.docker.internal \
+		-e APP_URL=http://localhost:$(IMAGE_PORT) \
+		$(IMAGE)
+	@curl -s --retry 10 --retry-delay 1 --retry-connrefused http://localhost:$(IMAGE_PORT)/; echo
+
+image-stop: ## Para y borra el contenedor del API
+	@docker rm -f $(CONTAINER)
 
 # ---------------------------------------------------------------------------
 # clean
