@@ -207,22 +207,27 @@ IMAGE_PORT ?= 3334
 image: ## Construye la imagen del API (flowsync-api:local)
 	@docker build -t $(IMAGE) $(BACKEND)
 
-# Las variables salen de backend/.env y se pisan tres:
+# Las variables salen de backend/.env y se pisan cuatro:
+#   - NODE_ENV=production: backend/.env trae development, y en ese modo Adonis
+#     intenta escribir .adonisjs/server/routes.d.ts al arrancar; la imagen corre
+#     como "node" sobre ficheros de root y falla con EACCES.
 #   - HOST=0.0.0.0: escuchando en localhost no se vería fuera del contenedor.
 #   - DB_HOST=host.docker.internal: dentro del contenedor, localhost es el propio
 #     contenedor. En Linux ese nombre no existe solo: lo crea --add-host.
 #   - APP_URL: Docker no expande el ${HOST}:${PORT} que usa backend/.env.
-# El curl reintenta mientras el servidor aún no acepta conexiones.
+# El curl reintenta mientras el servidor arranca: el proxy de Docker acepta la
+# conexión antes que la aplicación y la corta, por eso --retry-all-errors.
 image-run: ## Arranca la imagen en segundo plano en el puerto IMAGE_PORT (3334)
 	@docker run -d --name $(CONTAINER) \
 		-p $(IMAGE_PORT):3333 \
 		--add-host=host.docker.internal:host-gateway \
 		--env-file $(BACKEND)/.env \
+		-e NODE_ENV=production \
 		-e HOST=0.0.0.0 \
 		-e DB_HOST=host.docker.internal \
 		-e APP_URL=http://localhost:$(IMAGE_PORT) \
 		$(IMAGE)
-	@curl -s --retry 10 --retry-delay 1 --retry-connrefused http://localhost:$(IMAGE_PORT)/; echo
+	@curl -s --retry 10 --retry-delay 1 --retry-all-errors http://localhost:$(IMAGE_PORT)/; echo
 
 image-stop: ## Para y borra el contenedor del API
 	@docker rm -f $(CONTAINER)
