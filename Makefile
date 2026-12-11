@@ -14,7 +14,7 @@ BACKEND  := backend
 FRONTEND := frontend
 
 .DEFAULT_GOAL := help
-.PHONY: test-unit test-e2e ui test-ui test-web hooks help setup start install env db-up db-down migrate seed db-readonly copia-produccion test clean
+.PHONY: test-unit test-e2e ui test-ui test-web hooks help setup start install env db-up db-down migrate seed db-readonly copia-produccion test clean image image-run image-stop ci-lint
 
 # La ayuda se genera a partir de los comentarios `## ...` de cada target, para
 # que no haya un segundo listado que mantener a mano y que pueda divergir.
@@ -67,9 +67,17 @@ env:
 
 # `--wait` bloquea hasta que los dos healthchecks pasan: la imagen crea la base
 # la primera vez y no acepta conexiones mientras tanto.
+#
+# En CI (GitHub pone CI=true en todos sus runners) la base de pruebas la pone el
+# propio trabajo como contenedor de servicio en el 54411, y no hay base de
+# desarrollo: compose chocaría con ese puerto, así que no se levanta nada.
 db-up: ## Levanta las bases de desarrollo (54410) y de pruebas (54411)
+ifeq ($(CI),true)
+	@echo "🐘 CI: la base de pruebas la pone el contenedor de servicio del trabajo."
+else
 	@echo "🐘 Levantando PostgreSQL (db y db-test)..."
 	@docker compose up -d --wait db db-test
+endif
 
 # Sin `-v`: el volumen de desarrollo se conserva. La de pruebas es tmpfs y se vacía sola.
 db-down: ## Para las bases (la de desarrollo conserva sus datos)
@@ -78,9 +86,12 @@ db-down: ## Para las bases (la de desarrollo conserva sus datos)
 # La de pruebas es efímera: tras un `db-down` está vacía y hay que migrarla otra
 # vez, por eso `test` también pasa por aquí. NODE_ENV=test hace que Adonis cargue
 # .env.test y apunte a db-test.
+# En CI solo existe la de pruebas (ver db-up), y tampoco hay backend/.env.
 migrate: db-up ## Migra las dos bases: desarrollo y pruebas
+ifneq ($(CI),true)
 	@echo "🗃️  Migrando la base de desarrollo..."
 	@cd $(BACKEND) && node ace migration:run
+endif
 	@echo "🗃️  Migrando la base de pruebas..."
 	@cd $(BACKEND) && NODE_ENV=test node ace migration:run
 
@@ -195,6 +206,57 @@ start: db-up ## Levanta las bases, el backend y el frontend
 	( cd $(FRONTEND) && npm run dev; \
 	  echo ""; echo "⚠️  El frontend se ha parado. Cerrando el backend."; kill -INT 0 ) & \
 	wait
+
+# ---------------------------------------------------------------------------
+# imagen Docker del API (backend/Dockerfile)
+# ---------------------------------------------------------------------------
+
+IMAGE      := flowsync-api:local
+CONTAINER  := flowsync-api-local
+IMAGE_PORT ?= 3334
+
+image: ## Construye la imagen del API (flowsync-api:local)
+	@docker build -t $(IMAGE) $(BACKEND)
+
+# El contenedor comparte la red del host (--network host): la base de desarrollo
+# solo escucha en 127.0.0.1 del host (INC-0412), y desde la red puente de Docker
+# (host.docker.internal) no se llega a ella. Solo funciona en Linux.
+# Las variables salen de backend/.env y se pisan cinco:
+#   - NODE_ENV=production: backend/.env trae development, y en ese modo Adonis
+#     intenta escribir .adonisjs/server/routes.d.ts al arrancar; la imagen corre
+#     como "node" sobre ficheros de root y falla con EACCES.
+#   - HOST=127.0.0.1 y PORT=IMAGE_PORT: con la red del host no hay -p; el API
+#     escucha directamente en ese puerto, solo para esta máquina y sin chocar
+#     con el 3333 de `make start`.
+#   - DB_HOST=127.0.0.1: el localhost del contenedor es ya el del host.
+#   - APP_URL: Docker no expande el ${HOST}:${PORT} que usa backend/.env.
+# El curl reintenta mientras el servidor arranca.
+image-run: ## Arranca la imagen en segundo plano en el puerto IMAGE_PORT (3334)
+	@docker run -d --name $(CONTAINER) \
+		--network host \
+		--env-file $(BACKEND)/.env \
+		-e NODE_ENV=production \
+		-e HOST=127.0.0.1 \
+		-e PORT=$(IMAGE_PORT) \
+		-e DB_HOST=127.0.0.1 \
+		-e APP_URL=http://localhost:$(IMAGE_PORT) \
+		$(IMAGE)
+	@curl -s --retry 10 --retry-delay 1 --retry-all-errors http://localhost:$(IMAGE_PORT)/; echo
+
+image-stop: ## Para y borra el contenedor del API
+	@docker rm -f $(CONTAINER)
+
+# ---------------------------------------------------------------------------
+# pipeline: validación de los workflows de GitHub Actions
+# ---------------------------------------------------------------------------
+
+# actionlint desde su imagen oficial, sin instalar nada. Monta la raíz del repo
+# en solo lectura y revisa todo .github/workflows/ (incluido el shellcheck de
+# cada `run:`). La versión va fija para que local y CI digan lo mismo.
+ACTIONLINT_IMAGE := rhysd/actionlint:1.7.12
+
+ci-lint: ## Valida los workflows de .github/workflows/ con actionlint (Docker)
+	@docker run --rm -v "$(CURDIR):/repo:ro" --workdir /repo $(ACTIONLINT_IMAGE) -color
 
 # ---------------------------------------------------------------------------
 # clean

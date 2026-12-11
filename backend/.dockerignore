@@ -1,0 +1,18 @@
+# Contexto de construcción de la imagen del API (backend/Dockerfile).
+# Dependencias y artefactos locales: se reconstruyen dentro de la imagen.
+node_modules
+build
+tmp
+
+# Ningún .env entra en la imagen: las variables se pasan al ejecutar el contenedor.
+.env
+.env.*
+**/.env
+**/.env.*
+
+# Ruido que no hace falta para construir
+.git
+.DS_Store
+npm-debug.log
+Dockerfile
+.dockerignore
