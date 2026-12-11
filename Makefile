@@ -14,7 +14,7 @@ BACKEND  := backend
 FRONTEND := frontend
 
 .DEFAULT_GOAL := help
-.PHONY: test-unit test-e2e ui test-ui test-web hooks help setup start install env db-up db-down migrate seed db-readonly copia-produccion test clean
+.PHONY: test-unit test-e2e ui test-ui test-web hooks help setup start install env db-up db-down migrate seed db-readonly copia-produccion test clean image image-run image-stop ci-lint
 
 # La ayuda se genera a partir de los comentarios `## ...` de cada target, para
 # que no haya un segundo listado que mantener a mano y que pueda divergir.
@@ -67,9 +67,17 @@ env:
 
 # `--wait` bloquea hasta que los dos healthchecks pasan: la imagen crea la base
 # la primera vez y no acepta conexiones mientras tanto.
+#
+# En el pipeline no se levanta nada: el trabajo `test` de ci.yml ya trae la base
+# de pruebas como contenedor de servicio en el mismo 54411, y Compose chocaría
+# con ese puerto. GitHub Actions define CI.
 db-up: ## Levanta las bases de desarrollo (54410) y de pruebas (54411)
-	@echo "🐘 Levantando PostgreSQL (db y db-test)..."
-	@docker compose up -d --wait db db-test
+	@if [ -n "$$CI" ]; then \
+		echo "🐘 CI: la base de pruebas la pone el pipeline, aquí no se levanta nada."; \
+	else \
+		echo "🐘 Levantando PostgreSQL (db y db-test)..."; \
+		docker compose up -d --wait db db-test; \
+	fi
 
 # Sin `-v`: el volumen de desarrollo se conserva. La de pruebas es tmpfs y se vacía sola.
 db-down: ## Para las bases (la de desarrollo conserva sus datos)
@@ -123,6 +131,42 @@ test-unit: migrate ## Solo la suite unitaria (sin servidor ni base de datos)
 
 test-e2e: migrate ## Solo la suite funcional: peticiones HTTP reales contra la base de pruebas
 	@cd $(BACKEND) && node ace test functional
+
+# ---------------------------------------------------------------------------
+# imagen de la API (backend/Dockerfile)
+# ---------------------------------------------------------------------------
+
+IMAGE_PORT ?= 3334
+
+image: ## Construye la imagen de la API (flowsync-api:local)
+	@docker build -t flowsync-api:local $(BACKEND)
+
+# Sobre backend/.env se fuerzan tres valores: dentro del contenedor `localhost`
+# es el propio contenedor (HOST y DB_HOST), y Docker no expande el
+# `${HOST}:${PORT}` que ese fichero usa en APP_URL. El puerto se publica solo
+# en loopback, como el de la base de desarrollo contra la que arranca. El curl
+# reintenta porque `docker run -d` vuelve antes de que el servidor escuche.
+image-run: ## Arranca la imagen en segundo plano (IMAGE_PORT, por defecto 3334)
+	@docker run -d --name flowsync-api-local \
+		-p 127.0.0.1:$(IMAGE_PORT):3333 \
+		--env-file $(BACKEND)/.env \
+		-e HOST=0.0.0.0 \
+		-e DB_HOST=host.docker.internal \
+		-e APP_URL=http://localhost:$(IMAGE_PORT) \
+		flowsync-api:local
+	@curl -s --retry 10 --retry-delay 1 --retry-all-errors http://localhost:$(IMAGE_PORT)
+
+image-stop: ## Para y borra el contenedor de la imagen
+	@docker rm -f flowsync-api-local
+
+# ---------------------------------------------------------------------------
+# pipeline (.github/workflows/)
+# ---------------------------------------------------------------------------
+
+# actionlint corre desde su imagen oficial, sin instalar nada. Sin argumentos
+# valida todos los workflows del repositorio montado.
+ci-lint: ## Valida los workflows de .github/workflows/ con actionlint
+	@docker run --rm -v "$(CURDIR)":/repo -w /repo rhysd/actionlint:1.7.12 -color
 
 # ---------------------------------------------------------------------------
 # frontend: catálogo de componentes y comprobaciones de interfaz

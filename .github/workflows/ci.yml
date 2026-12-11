@@ -1,0 +1,205 @@
+name: CI
+
+# Cinco trabajos y una pregunta por trabajo. `test`, `image` y `lint-workflows`
+# corren en paralelo en cada cambio propuesto y en cada push a la rama
+# principal. Los dos de infraestructura solo actúan en pull requests del propio
+# repositorio que tocan `.railway/`.
+on:
+  pull_request:
+    # `closed` está solo para `infra-apply`; los demás trabajos lo descartan.
+    types: [opened, synchronize, reopened, closed]
+  push:
+    branches: [main]
+
+# Nadie hereda permisos: cada trabajo declara los suyos.
+permissions: {}
+
+# Si llega otro push a la misma rama, la ejecución anterior se cancela. El grupo
+# va por número de pull request y no por `github.ref`: al fusionar, `github.ref`
+# pasa a ser la rama base, `infra-apply` compartiría grupo con el push a esa
+# rama y una ejecución cancelaría a la otra.
+concurrency:
+  group: ci-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    name: '¿La suite del backend pasa en una máquina limpia?'
+    if: github.event.action != 'closed'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    services:
+      # La misma base que el servicio `db-test` de compose.yaml, publicada en el
+      # puerto que `backend/.env.test` espera. El runner no empieza los pasos
+      # hasta que el healthcheck pasa, y este pregunta por TCP por la razón que
+      # explica compose.yaml.
+      db-test:
+        image: pgvector/pgvector:pg17
+        env:
+          POSTGRES_USER: flowsync
+          POSTGRES_PASSWORD: flowsync
+          POSTGRES_DB: flowsync_test
+        ports:
+          - 54411:5432
+        options: >-
+          --health-cmd "pg_isready -h 127.0.0.1 -U flowsync -d flowsync_test"
+          --health-interval 2s
+          --health-timeout 3s
+          --health-retries 30
+          --health-start-period 5s
+    env:
+      # Lo que `start/env.ts` exige y `.env.test` no trae. Ninguna es un secreto:
+      # `APP_KEY` existe solo para que la validación pase. Con `NODE_ENV: test`
+      # las dos migraciones de `make test` van a la base de pruebas, que es la
+      # única que hay aquí.
+      NODE_ENV: test
+      PORT: 3333
+      HOST: 127.0.0.1
+      LOG_LEVEL: info
+      APP_KEY: clave-de-ci-sin-valor-secreto
+      APP_URL: http://127.0.0.1:3333
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: backend/package-lock.json
+
+      - name: Instalar dependencias del backend
+        run: npm ci
+        working-directory: backend
+
+      # El mismo comando que en local. Su `db-up` no levanta nada cuando `CI`
+      # está definida (ver Makefile). Con `shell: bash` explícito el runner
+      # añade `-o pipefail`: sin él el paso saldría con el código de `tee` y una
+      # suite en rojo daría verde.
+      - name: make test
+        shell: bash
+        run: make test 2>&1 | tee "$RUNNER_TEMP/make-test.log"
+
+      - name: Recuento de tests en el resumen de la ejecución
+        if: ${{ !cancelled() }}
+        run: |
+          recuento=$(sed 's/\x1b\[[0-9;]*m//g' "$RUNNER_TEMP/make-test.log" 2>/dev/null \
+            | grep -E '^ *Tests ' | tail -n 1 | sed -E 's/^ *Tests +//')
+          {
+            echo "### Tests del backend"
+            echo
+            echo "${recuento:-La suite no llegó a dar un recuento: el fallo está antes, en el paso «make test» o en los anteriores.}"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+  image:
+    name: '¿La imagen se puede construir desde cero?'
+    if: github.event.action != 'closed'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      # Este trabajo afirma que la imagen se construye, no que arranque: no
+      # levanta el contenedor. Una imagen que muera al arrancar (una variable
+      # que falta, un fichero que el usuario sin privilegios no puede leer) pasa
+      # por aquí en verde.
+      - name: make image
+        run: make image
+
+  lint-workflows:
+    name: '¿Los archivos del pipeline son válidos?'
+    if: github.event.action != 'closed'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: make ci-lint
+        run: make ci-lint
+
+  infra-plan:
+    name: '¿Qué cambiaría en la infraestructura si esto se fusiona?'
+    # Un pull request que llega desde un fork no recibe `RAILWAY_TOKEN`: se
+    # salta limpiamente, con el mismo criterio que `revisor.yml`.
+    if: >-
+      github.event_name == 'pull_request' &&
+      github.event.action != 'closed' &&
+      github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      # Publicar el plan como comentario del pull request, y listar sus ficheros.
+      pull-requests: write
+    steps:
+      # Un filtro `paths` en `on:` dejaría fuera también a los otros trabajos,
+      # así que la pregunta se hace aquí y los pasos siguientes dependen de la
+      # respuesta. Sin tubería a `grep`: si la consulta falla, el paso falla en
+      # vez de dar por bueno que no hay cambios.
+      - name: ¿El pull request toca .railway/?
+        id: railway
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR: ${{ github.event.pull_request.number }}
+        run: |
+          ficheros=$(gh api --paginate "repos/$GITHUB_REPOSITORY/pulls/$PR/files" \
+            --jq '.[] | .filename, (.previous_filename // empty)')
+          if grep -q '^\.railway/' <<<"$ficheros"; then
+            echo "toca=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        if: steps.railway.outputs.toca == 'true'
+
+      - uses: railwayapp/config@9e17d413dbe219f19d62538d9c06b5dbb5e9abf8 # v1.2.0
+        if: steps.railway.outputs.toca == 'true'
+        with:
+          command: plan
+          railway-token: ${{ secrets.RAILWAY_TOKEN }}
+
+  infra-apply:
+    name: '¿Se aplica exactamente el plan que se revisó?'
+    # Solo al fusionar, y con el mismo filtro de fork que `infra-plan`: un pull
+    # request que no tuvo plan no tiene nada que aplicar.
+    if: >-
+      github.event_name == 'pull_request' &&
+      github.event.action == 'closed' &&
+      github.event.pull_request.merged == true &&
+      github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      # Descargar el plan que `infra-plan` dejó como artefacto.
+      actions: read
+      # Listar los ficheros del pull request fusionado.
+      pull-requests: read
+    steps:
+      - name: ¿El pull request toca .railway/?
+        id: railway
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR: ${{ github.event.pull_request.number }}
+        run: |
+          ficheros=$(gh api --paginate "repos/$GITHUB_REPOSITORY/pulls/$PR/files" \
+            --jq '.[] | .filename, (.previous_filename // empty)')
+          if grep -q '^\.railway/' <<<"$ficheros"; then
+            echo "toca=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        if: steps.railway.outputs.toca == 'true'
+        with:
+          # El commit que quedó en la rama base, no la rama del pull request.
+          ref: ${{ github.event.pull_request.merge_commit_sha }}
+
+      - uses: railwayapp/config@9e17d413dbe219f19d62538d9c06b5dbb5e9abf8 # v1.2.0
+        if: steps.railway.outputs.toca == 'true'
+        with:
+          command: apply
+          railway-token: ${{ secrets.RAILWAY_TOKEN }}
