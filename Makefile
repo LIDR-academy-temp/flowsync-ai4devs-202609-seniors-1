@@ -207,24 +207,27 @@ IMAGE_PORT ?= 3334
 image: ## Construye la imagen del API (flowsync-api:local)
 	@docker build -t $(IMAGE) $(BACKEND)
 
-# Las variables salen de backend/.env y se pisan cuatro:
+# El contenedor comparte la red del host (--network host): la base de desarrollo
+# solo escucha en 127.0.0.1 del host (INC-0412), y desde la red puente de Docker
+# (host.docker.internal) no se llega a ella. Solo funciona en Linux.
+# Las variables salen de backend/.env y se pisan cinco:
 #   - NODE_ENV=production: backend/.env trae development, y en ese modo Adonis
 #     intenta escribir .adonisjs/server/routes.d.ts al arrancar; la imagen corre
 #     como "node" sobre ficheros de root y falla con EACCES.
-#   - HOST=0.0.0.0: escuchando en localhost no se vería fuera del contenedor.
-#   - DB_HOST=host.docker.internal: dentro del contenedor, localhost es el propio
-#     contenedor. En Linux ese nombre no existe solo: lo crea --add-host.
+#   - HOST=127.0.0.1 y PORT=IMAGE_PORT: con la red del host no hay -p; el API
+#     escucha directamente en ese puerto, solo para esta máquina y sin chocar
+#     con el 3333 de `make start`.
+#   - DB_HOST=127.0.0.1: el localhost del contenedor es ya el del host.
 #   - APP_URL: Docker no expande el ${HOST}:${PORT} que usa backend/.env.
-# El curl reintenta mientras el servidor arranca: el proxy de Docker acepta la
-# conexión antes que la aplicación y la corta, por eso --retry-all-errors.
+# El curl reintenta mientras el servidor arranca.
 image-run: ## Arranca la imagen en segundo plano en el puerto IMAGE_PORT (3334)
 	@docker run -d --name $(CONTAINER) \
-		-p $(IMAGE_PORT):3333 \
-		--add-host=host.docker.internal:host-gateway \
+		--network host \
 		--env-file $(BACKEND)/.env \
 		-e NODE_ENV=production \
-		-e HOST=0.0.0.0 \
-		-e DB_HOST=host.docker.internal \
+		-e HOST=127.0.0.1 \
+		-e PORT=$(IMAGE_PORT) \
+		-e DB_HOST=127.0.0.1 \
 		-e APP_URL=http://localhost:$(IMAGE_PORT) \
 		$(IMAGE)
 	@curl -s --retry 10 --retry-delay 1 --retry-all-errors http://localhost:$(IMAGE_PORT)/; echo
