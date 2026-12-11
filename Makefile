@@ -70,9 +70,9 @@ env:
 #
 # En el pipeline no se levanta nada: el trabajo `test` de ci.yml ya trae la base
 # de pruebas como contenedor de servicio en el mismo 54411, y Compose chocaría
-# con ese puerto. GitHub Actions define CI.
+# con ese puerto. GitHub Actions define CI=true; cualquier otro valor no cuenta.
 db-up: ## Levanta las bases de desarrollo (54410) y de pruebas (54411)
-	@if [ -n "$$CI" ]; then \
+	@if [ "$$CI" = "true" ]; then \
 		echo "🐘 CI: la base de pruebas la pone el pipeline, aquí no se levanta nada."; \
 	else \
 		echo "🐘 Levantando PostgreSQL (db y db-test)..."; \

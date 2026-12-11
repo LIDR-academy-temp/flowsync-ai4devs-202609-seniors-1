@@ -74,7 +74,7 @@ jobs:
         working-directory: backend
 
       # El mismo comando que en local. Su `db-up` no levanta nada cuando `CI`
-      # está definida (ver Makefile). Con `shell: bash` explícito el runner
+      # vale `true` (ver Makefile). Con `shell: bash` explícito el runner
       # añade `-o pipefail`: sin él el paso saldría con el código de `tee` y una
       # suite en rojo daría verde.
       - name: make test
@@ -124,11 +124,13 @@ jobs:
 
   infra-plan:
     name: '¿Qué cambiaría en la infraestructura si esto se fusiona?'
-    # Un pull request que llega desde un fork no recibe `RAILWAY_TOKEN`: se
-    # salta limpiamente, con el mismo criterio que `revisor.yml`.
+    # Solo pull requests contra `main`, que es la rama que se despliega. Y uno
+    # que llega desde un fork no recibe `RAILWAY_TOKEN`: se salta limpiamente,
+    # con el mismo criterio que `revisor.yml`.
     if: >-
       github.event_name == 'pull_request' &&
       github.event.action != 'closed' &&
+      github.event.pull_request.base.ref == 'main' &&
       github.event.pull_request.head.repo.full_name == github.repository
     runs-on: ubuntu-latest
     timeout-minutes: 10
@@ -164,12 +166,13 @@ jobs:
 
   infra-apply:
     name: '¿Se aplica exactamente el plan que se revisó?'
-    # Solo al fusionar, y con el mismo filtro de fork que `infra-plan`: un pull
-    # request que no tuvo plan no tiene nada que aplicar.
+    # Solo al fusionar, y con los mismos filtros de rama base y de fork que
+    # `infra-plan`: un pull request que no tuvo plan no tiene nada que aplicar.
     if: >-
       github.event_name == 'pull_request' &&
       github.event.action == 'closed' &&
       github.event.pull_request.merged == true &&
+      github.event.pull_request.base.ref == 'main' &&
       github.event.pull_request.head.repo.full_name == github.repository
     runs-on: ubuntu-latest
     timeout-minutes: 10
