@@ -50,5 +50,16 @@ services:
       retries: 30
       start_period: 5s
 
+  # Destino de trazas, métricas y logs en local (Grafana + Tempo + Loki + Prometheus).
+  # Se levanta aparte: `docker compose up -d observability` no toca las bases.
+  # Solo loopback, como `db`. 3000 = interfaz, 4317 = OTLP gRPC, 4318 = OTLP HTTP
+  # (la aplicación manda por el 4318).
+  observability:
+    image: grafana/otel-lgtm
+    ports:
+      - '127.0.0.1:3000:3000'
+      - '127.0.0.1:4317:4317'
+      - '127.0.0.1:4318:4318'
+
 volumes:
   db-data:
