@@ -50,5 +50,18 @@ services:
       retries: 30
       start_period: 5s
 
+  # Destino local de la telemetría del backend: recolector OTLP con Grafana,
+  # Tempo, Prometheus y Loki en un solo contenedor. No depende de las bases:
+  # `docker compose up -d observability` lo levanta solo. No tiene volumen, así
+  # que `make db-down` (un `docker compose down`) se lleva lo recibido.
+  observability:
+    image: grafana/otel-lgtm
+    ports:
+      # Solo loopback, como `db`: Grafana entra sin contraseña y las trazas
+      # llevan el correo de quien hace cada petición.
+      - '127.0.0.1:3000:3000' # Grafana
+      - '127.0.0.1:4317:4317' # OTLP sobre gRPC
+      - '127.0.0.1:4318:4318' # OTLP sobre HTTP
+
 volumes:
   db-data:
