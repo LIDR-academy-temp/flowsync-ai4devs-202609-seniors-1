@@ -31,4 +31,12 @@ export default await Env.create(new URL('../', import.meta.url), {
   DB_USER: Env.schema.string(),
   DB_PASSWORD: Env.schema.secret(),
   DB_DATABASE: Env.schema.string(),
+
+  // Identidad del servicio en OpenTelemetry (config/otel.ts). Opcionales y con
+  // valor por defecto allí: los workflows de CI no las declaran y no hay
+  // `backend/.env` en esa máquina, así que siendo obligatorias tumbarían la
+  // validación al arrancar. Las `OTEL_*` las lee el SDK de `process.env`.
+  APP_NAME: Env.schema.string.optional(),
+  APP_VERSION: Env.schema.string.optional(),
+  APP_ENV: Env.schema.enum.optional(['development', 'staging', 'production'] as const),
 })
