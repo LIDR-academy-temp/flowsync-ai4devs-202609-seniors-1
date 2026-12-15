@@ -1,3 +1,9 @@
+import '../otel.js'
+/**
+ * OpenTelemetry se inicializa en la línea de arriba, que TIENE que ser la
+ * primera del fichero: la autoinstrumentación solo engancha los módulos que se
+ * cargan después. @see https://opentelemetry.io/docs/languages/js/getting-started/nodejs/
+ */
 /*
 |--------------------------------------------------------------------------
 | HTTP server entrypoint

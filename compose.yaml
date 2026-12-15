@@ -50,5 +50,18 @@ services:
       retries: 30
       start_period: 5s
 
+  # Observabilidad local: Grafana + Loki + Tempo + Prometheus (Mimir) con un
+  # colector OpenTelemetry delante, todo en una imagen. El backend exporta por
+  # OTLP/HTTP a 4318 (OTEL_EXPORTER_OTLP_ENDPOINT en backend/.env).
+  # - 3000: Grafana (admin/admin)
+  # - 4317: OTLP gRPC
+  # - 4318: OTLP HTTP
+  observability:
+    image: grafana/otel-lgtm
+    ports:
+      - '3000:3000'
+      - '4317:4317'
+      - '4318:4318'
+
 volumes:
   db-data:
