@@ -1,5 +1,7 @@
-# Bases de datos de FlowSync: PostgreSQL 17 con pgvector, la misma imagen que
-# producción. Se levantan con `make db-up`.
+# Servicios locales de FlowSync: las bases de datos y el destino de las trazas.
+#
+# Las bases son PostgreSQL 17 con pgvector, la misma imagen que producción. Se
+# levantan con `make db-up`.
 #
 # - `db`: desarrollo, en el puerto 54410, con volumen: sobrevive a `make db-down`.
 # - `db-test`: pruebas, en el puerto 54411, en memoria (tmpfs) y sin volumen: se
@@ -49,6 +51,20 @@ services:
       timeout: 3s
       retries: 30
       start_period: 5s
+
+  # Destino local de las trazas del backend (`backend/config/otel.ts`): Grafana
+  # con Tempo detrás. Solo para desarrollo; no lo levanta `make db-up`, sino
+  # `docker compose up -d observability`. Trae su propio healthcheck.
+  #
+  # Sin volumen: las trazas se pierden al borrar el contenedor, y
+  # `make db-down` también lo borra. Solo loopback, porque Grafana entra sin
+  # contraseña como administrador.
+  observability:
+    image: grafana/otel-lgtm:0.43.0
+    ports:
+      - '127.0.0.1:3000:3000' # interfaz de Grafana
+      - '127.0.0.1:4317:4317' # recepción OTLP sobre gRPC
+      - '127.0.0.1:4318:4318' # recepción OTLP sobre HTTP, la que usa el backend
 
 volumes:
   db-data:
