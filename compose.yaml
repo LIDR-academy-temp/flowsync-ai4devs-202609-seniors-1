@@ -11,6 +11,12 @@
 # primer arranque la imagen levanta un servidor temporal que SOLO escucha en el
 # socket mientras crea la base, y un `pg_isready` por socket diría "sano" antes
 # de tiempo. Por TCP solo responde el servidor definitivo.
+#
+# - `observability`: Grafana + Loki + Tempo + Prometheus en un solo contenedor,
+#   con un recolector OpenTelemetry delante. Recibe la telemetría del backend
+#   (OTLP gRPC en el 4317, OTLP HTTP en el 4318) y la muestra en Grafana
+#   (http://localhost:3000). No depende de las bases de datos y se levanta solo
+#   con `docker compose up -d observability`.
 
 services:
   db:
@@ -50,5 +56,27 @@ services:
       retries: 30
       start_period: 5s
 
+  observability:
+    # Versión fija (no `latest`): la imagen cambia cada semana y una versión nueva
+    # de Grafana o de Tempo puede romper los paneles sin avisar.
+    image: grafana/otel-lgtm:0.43.0
+    ports:
+      # Solo loopback, como `db`: la telemetría puede llevar datos de las
+      # peticiones y Grafana de desarrollo viene con el usuario admin/admin.
+      - '127.0.0.1:3000:3000' # interfaz de Grafana
+      - '127.0.0.1:4317:4317' # recepción OTLP por gRPC
+      - '127.0.0.1:4318:4318' # recepción OTLP por HTTP
+    volumes:
+      # Todo lo que la imagen guarda (Grafana, Loki, Prometheus, Pyroscope) vive
+      # bajo /data: con el volumen, la telemetría sobrevive a `docker compose down`.
+      - observability-data:/data
+    healthcheck:
+      test: ['CMD', 'curl', '-sf', 'http://127.0.0.1:3000/api/health']
+      interval: 5s
+      timeout: 3s
+      retries: 30
+      start_period: 20s
+
 volumes:
   db-data:
+  observability-data:
