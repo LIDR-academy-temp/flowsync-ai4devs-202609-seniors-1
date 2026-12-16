@@ -50,5 +50,20 @@ services:
       retries: 30
       start_period: 5s
 
+
+  # Observabilidad local (módulo 14): grafana/otel-lgtm junta en un contenedor
+  # un recolector de OpenTelemetry, Tempo (trazas), Loki, Prometheus y Grafana.
+  # El backend exporta por OTLP/HTTP a localhost:4318 (OTEL_EXPORTER_OTLP_ENDPOINT
+  # en backend/.env). Se arranca solo, sin tocar las bases:
+  #   docker compose up -d observability
+  # Puertos solo en loopback: es una herramienta local y Grafana viene con el
+  # usuario admin/admin de serie. Sin volumen: las trazas se pierden al pararlo.
+  observability:
+    image: grafana/otel-lgtm
+    ports:
+      - '127.0.0.1:3000:3000' # Grafana
+      - '127.0.0.1:4317:4317' # OTLP gRPC
+      - '127.0.0.1:4318:4318' # OTLP HTTP
+
 volumes:
   db-data:

@@ -1,3 +1,10 @@
+import '../otel.js'
+/**
+ * OpenTelemetry: la importación de arriba tiene que ser la primera línea del
+ * fichero. Registra los ganchos de instrumentación antes de que se cargue
+ * ningún otro módulo; si algo se importa antes, no da error pero no hay trazas.
+ * @see https://opentelemetry.io/docs/languages/js/getting-started/nodejs/
+ */
 /*
 |--------------------------------------------------------------------------
 | HTTP server entrypoint
