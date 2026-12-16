@@ -44,6 +44,44 @@ El 1 % que el objetivo permite incumplir, en peticiones:
 > **Los 20.000 son una suposición, no una medición.** Cuando haya 28 días de tráfico real se sustituye
 > por el volumen medido y se recalcula: presupuesto = volumen × 0,01. El 99 % no cambia por ello.
 
+## Alerta
+
+Una sola, y sobre el propio indicador: salta cuando demasiadas personas reciben un error o esperan de
+más, sea cual sea la causa. CPU, memoria o conexiones a la base sirven para investigar, no para avisar.
+
+**Presupuesto de tareas agotándose antes de tiempo.** Salta cuando se cumplen las dos condiciones:
+
+| Ventana | Condición | Para qué |
+|---|---|---|
+| Últimos **3 días** | ritmo de consumo > 1 | el problema es sostenido, no un pico suelto |
+| Últimas **6 horas** | ritmo de consumo > 1 | el problema sigue pasando; al arreglarlo, la alerta se apaga |
+
+```
+                      peticiones malas / peticiones válidas
+ritmo de consumo  =  ───────────────────────────────────────
+                                     0,01
+```
+
+Un ritmo de 1 gasta las 200 peticiones justo en 28 días. **Por encima de 1, si nada cambia, el
+presupuesto se agota antes de que termine la ventana**: en 28 ÷ ritmo días. Superarlo equivale a que
+falle más del 1 % de las peticiones.
+
+Con 20.000 peticiones repartidas por igual, 3 días son unas 2.143, así que salta con **22 malas** (un
+11 % del presupuesto) si además hay al menos 2 malas en las últimas 6 horas (unas 179 peticiones):
+
+| Falla | Ritmo | El presupuesto duraría | La alerta salta a |
+|---|---|---|---|
+| el 1 % | 1 | 28 días | no salta |
+| el 2 % | 2 | 14 días | las 36 horas |
+| el 10 % | 10 | 2,8 días | unas 7 horas |
+| el 100 % | 100 | 6,7 horas | unos 45 minutos |
+
+Los tiempos suponen que antes no había fallos. Con un volumen mucho menor que el supuesto, dos o tres
+peticiones malas bastan para superar el 1 %: al sustituir los 20.000 hay que revisar también la alerta.
+
+**Al recibirla:** abrir las peticiones malas con la consulta de [Cómo se mide](#cómo-se-mide), ver si
+son errores o lentitud y en qué ruta, y buscar en esas trazas el tramo que falla o que tarda.
+
 ## Qué entra
 
 Las rutas del grupo `tasks` de [`backend/start/routes.ts`](../../backend/start/routes.ts). Hoy:
@@ -96,11 +134,17 @@ Peticiones malas, las que gastan presupuesto:
 
 La búsqueda devuelve un número limitado de trazas: hay que subir el límite para contar con ella.
 
+Para la alerta, cada consulta se convierte en un recuento añadiendo `| count_over_time()` al final. Se
+lanzan las dos, válidas y malas, sobre 3 días y sobre 6 horas, y se dividen. Sin peticiones malas el
+recuento vuelve vacío, y hay que leerlo como 0.
+
 ### Lo que falta para medirlo de verdad
 
 Hoy el objetivo está **definido, pero no se puede evaluar**:
 
 - Producción no exporta trazas: no tiene `OTEL_EXPORTER_OTLP_ENDPOINT`.
 - El servicio `observability` es local y sin volumen, así que no conserva 28 días de datos.
-- Si el proceso está caído no hay tramo, y esas peticiones no aparecen como malas.
+- La alerta no está dada de alta en ninguna herramienta: no avisa a nadie. Además, el Tempo local no
+  admite recuentos de más de 24 horas con su configuración actual, y la alerta necesita 3 días.
+- Si el proceso está caído no hay tramo: esas peticiones no aparecen como malas **y la alerta no salta**.
 - Si algún día se muestrean las trazas, contarlas dejará de dar el total de peticiones.
