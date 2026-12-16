@@ -220,3 +220,50 @@ No utilices force push, no desactives hooks y no hagas merge del pull request.
 
 Devuélveme la URL y número del PR, origen y destino, commit final, archivos modificados, resultados reales de las pruebas y cualquier punto pendiente. Si hay un impedimento para abrir el PR, informa de él sin afirmar que está entregado.
 ```
+
+**Qué salió:** PR #156 abierto. `make test` falló en `db-up` por disco de Docker lleno; la suite, lanzada directamente contra `db-test`, dio 70/70. El hook bloqueó un correo real en `package-lock.json` y se sustituyó.
+
+## Prompt 5
+
+**Modelo:** Claude Opus 5.5 (`claude-opus-5-5`)
+**Herramienta:** Claude Code
+
+```
+Vamos a cerrar definitivamente el módulo 14 y resolver el problema de almacenamiento de Docker.
+
+La entrega ya está realizada mediante el PR #156.
+
+Autorizaciones y restricciones:
+
+- No modifiques la integración continua. El enunciado lo prohíbe expresamente.
+- No añadas subagentes auditores, conectores MCP ni nuevas instrumentaciones.
+- Conserva documentadas las limitaciones de PostgreSQL y el tratamiento de datos personales en las trazas.
+
+Respecto al almacenamiento:
+
+1. Analiza el espacio disponible en macOS, Colima y Docker.
+2. Ejecuta docker system df -v y determina qué recursos ocupan más espacio.
+3. Identifica los recursos pertenecientes a otros proyectos.
+4. Puedes liberar caché de compilación prescindible e imágenes dangling, siempre que no estén siendo utilizadas.
+5. No elimines volúmenes, bases de datos, contenedores de otros proyectos ni imágenes necesarias para ellos.
+6. No ejecutes docker system prune -a --volumes.
+7. Si la limpieza resulta insuficiente, estudia la ampliación del almacenamiento de Colima sin destruir la máquina virtual.
+8. Una vez recuperado el espacio, comprueba que la base de desarrollo arranca y ejecuta make test.
+9. Comprueba nuevamente que las 70 pruebas funcionan.
+
+Respecto a HALLAZGOS.md:
+
+- Conserva las 10 trazas realmente observadas.
+- Comprueba la unidad de duración de la traza original si todavía existe evidencia suficiente. Si no puedes verificarla, mantén la incertidumbre.
+- No inventes una valoración personal del presupuesto de error. Déjala pendiente de mi confirmación.
+
+Registra literalmente este prompt en prompts.md, incluyendo modelo y herramienta.
+
+Si existen modificaciones documentales, crea un nuevo commit y realiza push normal sobre slo-dslo, actualizando el PR existente.
+
+No abras otro PR ni hagas merge.
+
+Devuélveme el espacio recuperado, los recursos eliminados, el resultado de make test y el estado final del proyecto.
+```
+
+**Qué salió:** liberados unos 9 GB (imágenes dangling sin uso y caché de build), la base de desarrollo se recuperó sola y `make test` dio 70/70. Tempo confirmó que el 14 eran milisegundos, pero de la traza más rápida, no de la más lenta.

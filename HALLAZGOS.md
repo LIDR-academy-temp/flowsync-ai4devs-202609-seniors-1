@@ -11,7 +11,7 @@ Escribe **una sola línea por punto**, con tus palabras y con lo que mediste, no
 Cuántas trazas distintas llegaron (`docker compose logs observability | grep "Trace ID" | sort -u | wc -l`)
 y qué tramo consumió más tiempo en la más lenta, con los datos que anotaste. Si no llegó ninguna, dilo.
 
-- 10 trazas en Grafana (consulta de los últimos 15 minutos); la más lenta duró 14 (unidad no registrada) y el tramo que concentró el tiempo fue `api/v1/task`.
+- 10 trazas en Grafana (consulta de los últimos 15 minutos); anoté 14 como duración de la más lenta y `api/v1/task` como tramo que concentró el tiempo. Tempo confirma la unidad (14 ms, un `GET /api/v1/tasks`), pero ese es el valor más bajo de las trazas guardadas y hay más lentas (`POST /api/v1/auth/login`, 254 ms): pendiente de revisar cuál era la más lenta.
 
 ## 2. Qué cambiaste para que llegaran
 
@@ -25,4 +25,4 @@ problema. Si funcionó al primer intento, indícalo también.
 Cuánto presupuesto de error obtuviste, en peticiones, y si te parece mucho o poco para un mes de
 uso real de FlowSync.
 
-- 200 peticiones en 28 días (1 % de 20.000 supuestas); sin valoración personal sobre si es mucho o poco.
+- 200 peticiones en 28 días (1 % de 20.000 supuestas); valoración personal sobre si es mucho o poco: pendiente de confirmar.

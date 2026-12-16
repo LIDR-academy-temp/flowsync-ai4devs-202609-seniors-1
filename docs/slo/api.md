@@ -105,3 +105,8 @@ La alerta describe lo que percibe quien usa FlowSync: operaciones sobre tareas q
 
 - **Búsqueda de tareas por parecido.** Depende de un proveedor externo cuya latencia y disponibilidad no controla FlowSync, así que necesita **su propio SLO y su propio presupuesto de error**. **En esta rama todavía no existe:** no hay ruta, ni dependencia, ni especificación. La exclusión es conceptual. Cuando se añada, su ruta se incorporará aquí por su `http.route` y saldrá del denominador de este SLO, aunque cuelgue de `/api/v1/tasks`.
 - **El resto de la API**, que no pertenece a `/api/v1/tasks`: el registro (`POST /api/v1/auth/signup`), el inicio de sesión (`POST /api/v1/auth/login`), `GET /api/v1/account/profile`, `POST /api/v1/account/logout`, `GET /health`, `GET /` y la documentación OpenAPI (`/api`, `/api.json`, `/api.yaml`). Si hace falta medirlas, cada una necesitará su propio objetivo y presupuesto.
+
+## 7. Limitaciones conocidas de la medición
+
+- **Sin tramos de PostgreSQL.** `@adonisjs/otel` 2.0.0 desactiva por defecto `@opentelemetry/instrumentation-pg`, así que las trazas no muestran las consultas a la base. El SLI no las necesita, porque mide el span `SERVER` entero, pero no se puede saber qué parte de una petición lenta se fue en la base sin activar esa instrumentación.
+- **Datos personales en las trazas.** El middleware de `@adonisjs/otel` llama a `setUser` con el `id`, el `email` y el `role` de la persona autenticada y los guarda en el span `SERVER`. Con el destino local (`observability`, solo en loopback) no salen de la máquina; antes de enviar trazas a un servicio externo hay que desactivarlo (`userContext`) o quitar el correo.
