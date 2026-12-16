@@ -267,3 +267,36 @@ Devuélveme el espacio recuperado, los recursos eliminados, el resultado de make
 ```
 
 **Qué salió:** liberados unos 9 GB (imágenes dangling sin uso y caché de build), la base de desarrollo se recuperó sola y `make test` dio 70/70. Tempo confirmó que el 14 eran milisegundos, pero de la traza más rápida, no de la más lenta.
+
+## Prompt 6
+
+**Modelo:** Claude Opus 5.5 (`claude-opus-5-5`)
+**Herramienta:** Claude Code
+
+```
+Vamos a cerrar definitivamente el módulo 14.
+
+Corrige HALLAZGOS.md con los siguientes datos:
+
+1. En la observación inicial aparecieron 10 trazas. En la revisión posterior aparecen 11. La traza más lenta identificada en esta segunda observación corresponde a POST /api/v1/auth/login, con 254 ms. La petición GET /api/v1/tasks de 14 ms era la más rápida, no la más lenta.
+
+Inspecciona la distribución temporal de los spans de la traza de 254 ms para identificar dónde se concentra el tiempo. No atribuyas la latencia a PostgreSQL si no existe instrumentación que permita demostrarlo.
+
+2. Las trazas llegaron al primer intento, sin necesidad de correcciones posteriores para conseguir su exportación.
+
+3. El presupuesto de error es de 200 peticiones sobre 20.000 durante 28 días. Considero que es razonable para la madurez actual de FlowSync: suficientemente exigente sin imponer requisitos de infraestructura desproporcionados. El presupuesto deberá reevaluarse conforme aumenten el uso y la criticidad del servicio.
+
+Mantén el formato de tres hallazgos concisos y diferencia las dos observaciones temporales.
+
+Registra este prompt literalmente en prompts.md como Prompt 6, indicando modelo y herramienta reales.
+
+No modifiques la implementación, la integración continua ni el frontend. No realices nuevas limpiezas de Docker.
+
+Crea el commit documental correspondiente y haz push sobre slo-dslo, actualizando el PR #156.
+
+Comprueba que el árbol de trabajo queda limpio. No hagas merge.
+
+Devuélveme el resultado final.
+```
+
+**Qué salió:** la traza de 254 ms tiene tres spans y dos son consultas registradas por `instrumentation-knex`, lo que desmiente que no hubiera tramos de base de datos; se corrigió la sección 7 del SLO.
