@@ -128,6 +128,19 @@ Rutas actuales (`start/routes.ts`), todas bajo `/api/v1`:
 
 `database/factories/` (`UserFactory`, `TaskFactory`) y `database/seeders/main_seeder.ts`. Las factories cumplen por sí solas las reglas de negocio que el esquema no impone (estado entre los tres del dominio, título presentable, fecha de vencimiento opcional y rara por defecto, nombre obligatorio), y el seeder solo las compone. Las personas son cinco, con correo `nombre.apellido` en el dominio `DOMINIO_DEMO` y la contraseña `PASSWORD_DEMO`, ambos exportados de `user_factory.ts`. El seeder lleva `static environment = ['development']`, es idempotente y reparte las fechas de creación en los últimos 90 días contando desde el momento de lanzarlo.
 
+### Observabilidad (OpenTelemetry)
+
+`@adonisjs/otel` manda las trazas al servicio `observability` de `compose.yaml` (`grafana/otel-lgtm`), que no levanta `make db-up`:
+
+```bash
+docker compose up -d observability   # Grafana en http://localhost:3000 → Explore → Tempo → service.name = flowsync-api
+```
+
+- `import '../otel.js'` tiene que ser **el primer import** de `bin/server.ts`: si otro módulo se carga antes, se queda sin instrumentar y no hay ningún error.
+- El destino es `OTEL_EXPORTER_OTLP_ENDPOINT` (`http://localhost:4318`, OTLP sobre HTTP; el 4317 es gRPC y no vale). Sin esa variable, o con `NODE_ENV=test`, no se instrumenta nada. Ella y las `APP_NAME`, `APP_VERSION` y `APP_ENV` son opcionales en `start/env.ts` porque ni Railway ni los workflows las definen.
+- `config/otel.ts` exporta solo trazas, y lleva `userContext: false` para que no viaje el correo de nadie. Las consultas las recoge la instrumentación de Knex, con `?` en lugar de los valores; la de `pg` viene desactivada, y activarla las duplicaría.
+- `GET /health` no genera trazas (el paquete la ignora), y una traza puede tardar unos segundos en salir en la búsqueda.
+
 ### Validación
 
 VineJS 4 en `app/validators/`, consumido con `request.validateUsing(validator)`. Nota de API: se usa `vine.create({...})` (no `vine.compile`), y hay reglas como `.sameAs('password')` y `.unique({ table, column })` sobre el schema. Los validadores comparten builders de campo (`email()`, `password()`) en vez de repetir reglas.
