@@ -50,5 +50,17 @@ services:
       retries: 30
       start_period: 5s
 
+  # Observabilidad en local: Grafana + Loki + Tempo + Prometheus y un colector
+  # OpenTelemetry en un solo contenedor. La API (@adonisjs/otel) le envía
+  # trazas, métricas y logs por OTLP/HTTP al 4318 (OTEL_EXPORTER_OTLP_ENDPOINT
+  # en backend/.env). Grafana en http://localhost:3000 (admin/admin).
+  # No es parte de `make db-up`: se levanta con `docker compose up -d observability`.
+  observability:
+    image: grafana/otel-lgtm
+    ports:
+      - '3000:3000' # Grafana
+      - '4317:4317' # OTLP gRPC
+      - '4318:4318' # OTLP HTTP
+
 volumes:
   db-data:

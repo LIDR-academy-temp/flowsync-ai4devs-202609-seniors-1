@@ -33,6 +33,8 @@ Para consultar el esquema real hay un servidor MCP `dbhub` (DBHub 1.4.0 de Byteb
 
 `make copia-produccion` (INC-0412) restaura `backups/produccion-2026-10-02.dump` en `flowsync_staging`, una base intermedia del servicio `db` cerrada a `flowsync_ro`, aplica `backend/database/seudonimizar.sql`, pasa el resultado a desarrollo y borra la intermedia (todo en `backend/database/copia-produccion.sh`). **`backups/` está vetada a Claude** (`permissions.deny` en `.claude/settings.json`): la copia lleva datos personales reales, no se abre ni se restaura desde aquí. `seudonimizar.sql` es una lista blanca (construye el esquema `salida` nombrando las columnas que viajan); si cambia el esquema de `users` o `tasks`, hay que revisarlo a la vez que la migración. El puerto de `db` solo escucha en `127.0.0.1` por esta razón.
 
+Observabilidad: el backend está instrumentado con `@adonisjs/otel` (`backend/otel.ts`, importado el primero en `bin/server.ts`; `config/otel.ts`; middleware en `start/kernel.ts`). Exporta por OTLP/HTTP a `OTEL_EXPORTER_OTLP_ENDPOINT` (en local `http://localhost:4318`) con `APP_NAME=flowsync-api` como `service.name`. El destino local es el servicio `observability` de `compose.yaml` (`grafana/otel-lgtm`, Grafana en el 3000, OTLP en 4317/4318), que **no** levanta `make db-up`: `docker compose up -d observability`. Con `NODE_ENV=test` el SDK no arranca.
+
 La suite apunta a `db-test` por `backend/.env.test`, que AdonisJS carga solo con `NODE_ENV=test` y que pisa a `.env`. Como `db-test` es efímera, tras un `db-down` hay que volver a migrarla (`make migrate`).
 
 ### Backend (`cd backend`)
