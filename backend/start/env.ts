@@ -31,4 +31,11 @@ export default await Env.create(new URL('../', import.meta.url), {
   DB_USER: Env.schema.string(),
   DB_PASSWORD: Env.schema.secret(),
   DB_DATABASE: Env.schema.string(),
+
+  // OpenTelemetry (`config/otel.ts`): nombre, versión y entorno del servicio en
+  // cada traza. `test` se añade al enum del instalador para que `.env.test` diga
+  // la verdad; en ese entorno @adonisjs/otel no exporta nada.
+  APP_NAME: Env.schema.string(),
+  APP_VERSION: Env.schema.string(),
+  APP_ENV: Env.schema.enum(['development', 'test', 'staging', 'production'] as const),
 })
