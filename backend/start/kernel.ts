@@ -33,6 +33,9 @@ server.use([
  * requests with a registered route.
  */
 router.use([
+  // El primero, para que la traza de la petición lleve la ruta (`/api/v1/...`)
+  // y el id de quien la hace (ver `userContext` en config/otel.ts).
+  () => import('@adonisjs/otel/otel_middleware'),
   () => import('@adonisjs/core/bodyparser_middleware'),
   () => import('@adonisjs/session/session_middleware'),
   () => import('@adonisjs/shield/shield_middleware'),

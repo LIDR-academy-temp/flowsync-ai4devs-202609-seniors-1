@@ -50,5 +50,24 @@ services:
       retries: 30
       start_period: 5s
 
+  # Destino local de las trazas del backend (@adonisjs/otel): Grafana con Tempo,
+  # Loki, Prometheus y un colector OpenTelemetry en una sola imagen. Se levanta
+  # aparte, sin tocar las bases: `docker compose up -d observability`. `make db-up`
+  # nombra sus servicios uno a uno y no lo arranca; `make db-down` sí lo para.
+  #
+  # - 3000: la interfaz de Grafana (usuario y contraseña `admin`); las trazas, en
+  #   Explore → Tempo.
+  # - 4317: recepción OTLP por gRPC.
+  # - 4318: recepción OTLP por HTTP, la que usa el backend.
+  #
+  # Sin volumen: las trazas son para mirarlas al momento y se pierden al borrar el
+  # contenedor. Solo loopback, como `db`: las trazas llevan rutas y consultas SQL.
+  observability:
+    image: grafana/otel-lgtm
+    ports:
+      - '127.0.0.1:3000:3000'
+      - '127.0.0.1:4317:4317'
+      - '127.0.0.1:4318:4318'
+
 volumes:
   db-data:

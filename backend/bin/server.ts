@@ -1,3 +1,9 @@
+/**
+ * OpenTelemetry: tiene que ser el PRIMER import, antes que cualquier otro módulo
+ * (ver `otel.ts`).
+ */
+import '../otel.js'
+
 /*
 |--------------------------------------------------------------------------
 | HTTP server entrypoint
