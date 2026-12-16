@@ -22,14 +22,39 @@ Borra el ejemplo de abajo cuando escribas el primero.
 
 ## Prompt 1
 
-**Modelo:** Opus 1M xHigh
+**Modelo:** Opus 5.5 xHigh
 **Herramienta:** Claude Code
 
 ```
-Este es el ejemplo. Bórralo.
-
-El prompt va aquí dentro, entero y con sus saltos de línea,
-para que se sepa dónde empieza y dónde acaba.
+No hagas nada en git si no te lo pido. Instrumenta el backend de este proyecto con el paquete oficial añade a compose.yaml un servicio llamado observability con la imagen grafana/otel-lgtm, publicando el 3000 (la interfaz), el 4317 y el 4318 (la recepción). Ten presente que el nombre del servicio es importante: docker compose up -d observability es lo que lo levanta solo a él, sin tocar las bases de datos
 ```
 
-**Qué salió:** (opcional, una línea) funcionó a la primera / tuve que insistir / me inventó una ruta que no existe.
+**Qué salió:** (opcional, una línea) Indica que al ser una tarea de backend, sigue la skill backend-feature que exige el repo, tambien que las trazas y el import dinámico de bin/server.ts condicionan el diseño, así que las revisa en el paquete y en la configuración de la imagen. Propone un plan con 7 pasos, que acepto:
+1. Puertos solo en 127.0.0.1, como db: Grafana entra con admin/admin.
+2. Versión fija 0.43.0, la misma que ya tienes descargada como latest.
+3. Trazas también en los logs del contenedor. Por defecto LGTM no las escribe y el recuento de HALLAZGOS.md daría 0. Se arregla con dos variables; lo he probado en un contenedor desechable.
+4. Consultas SQL por knex. El paquete trae pg desactivado, pero knex, que es lo que usa Lucid, queda activo.
+5. Sin datos de usuario en las trazas (userContext: false): el paquete está preparado para añadir el correo.
+6. Sin endpoint configurado, el SDK no arranca. Si no, en producción intentaría enviar a un localhost:4318 que no existe.
+7. Añadir las tres variables a .railway/railway.ts. Pasan a ser obligatorias y sin ellas fallaría el próximo despliegue.
+
+
+
+## Prompt 2
+
+**Modelo:** Opus 5.5 xHigh
+**Herramienta:** Claude Code
+
+```
+Escribe el SLO de /api/v1/tasks en docs/slo/api.md, con estos números y no otros:
+- el indicador (Service Level Indicator, SLI): la fracción de peticiones a esas rutas contestadas con un código menor de 500 y en menos de 500 milisegundos;
+- el objetivo: el 99% de esa fracción, sobre una ventana móvil de 28 días;
+- el presupuesto de error en peticiones, no solo en porcentaje, calculado para un volumen supuesto de 20.000 peticiones en la ventana.
+
+```
+
+**Qué salió:** Indica que antes de escribirlo saca de la aplicación la lista real de rutas que entran, y mira si la instrumentación guarda los tres datos que necesita el indicador. Escribe el fichero
+
+
+
+
