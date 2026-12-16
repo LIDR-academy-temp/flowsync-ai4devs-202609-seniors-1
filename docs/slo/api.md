@@ -138,13 +138,100 @@ Para la alerta, cada consulta se convierte en un recuento añadiendo `| count_ov
 lanzan las dos, válidas y malas, sobre 3 días y sobre 6 horas, y se dividen. Sin peticiones malas el
 recuento vuelve vacío, y hay que leerlo como 0.
 
-### Lo que falta para medirlo de verdad
+## Cómo configurar la alerta en Grafana
+
+Pasos para el servicio local `observability`. Probados con `grafana/otel-lgtm:0.43.0`, creando la regla
+por la API: el nombre de algún botón puede variar.
+
+### 1. Permitir consultas de 3 días en Tempo
+
+Tempo rechaza por defecto los recuentos de más de 24 horas. Desde la raíz del repositorio:
+
+```bash
+mkdir -p observability
+docker compose exec -T observability cat /otel-lgtm/tempo-config.yaml > observability/tempo-config.yaml
+```
+
+En ese archivo, dentro del bloque `query_frontend` que ya existe:
+
+```yaml
+query_frontend:
+  metrics:
+    max_duration: 168h
+```
+
+Y en el servicio `observability` de `compose.yaml`:
+
+```yaml
+    volumes:
+      - ./observability/tempo-config.yaml:/otel-lgtm/tempo-config.yaml:ro
+```
+
+Se aplica con `docker compose up -d observability`, que recrea el contenedor y **borra las trazas que
+hubiera**.
+
+### 2. Crear la regla
+
+En **Alerting → Alert rules → New alert rule**, con **Advanced options** activado, cuatro consultas a la
+fuente **Tempo**, pestaña **TraceQL** y tipo de métrica **Instant**:
+
+| Consulta | Qué cuenta | Rango |
+|---|---|---|
+| `A` | válidas | `now-3d` a `now` |
+| `B` | malas | `now-3d` a `now` |
+| `C` | válidas | `now-6h` a `now` |
+| `D` | malas | `now-6h` a `now` |
+
+Válidas (`A` y `C`):
+
+```
+{ resource.service.name="flowsync-api" && kind=server && span.http.route=~"/api/v1/tasks(/.*)?" } | count_over_time()
+```
+
+Malas (`B` y `D`):
+
+```
+{ resource.service.name="flowsync-api" && kind=server && span.http.route=~"/api/v1/tasks(/.*)?" && (span.http.response.status_code>=500 || duration>=500ms) } | count_over_time()
+```
+
+### 3. Añadir las expresiones
+
+1. Cuatro **Reduce**, con función **Last** y modo **Drop non-numeric**: `RA` sobre `A`, `RB` sobre `B`,
+   `RC` sobre `C` y `RD` sobre `D`. Sin ellas la regla da error, porque Grafana no alerta sobre series.
+2. Una **Math**, marcada como **alert condition**:
+
+```
+($RB / $RA / 0.01 > 1) && ($RD / $RC / 0.01 > 1)
+```
+
+### 4. Evaluación y aviso
+
+| Ajuste | Valor | Por qué |
+|---|---|---|
+| Evaluación | cada 5 minutos, *pending period* 0 | las dos ventanas ya filtran los picos |
+| No data | **Normal** | sin peticiones malas, `B` y `D` vuelven vacías |
+| Error | **Error** | para enterarse de que la consulta falla |
+| Contact point | un webhook, por ejemplo | el correo necesita un servidor SMTP configurado |
+
+### 5. Comprobar que salta
+
+Cambiar temporalmente `500ms` por `5ms` en `B` y `D`, usar la aplicación y esperar a la siguiente
+evaluación: la regla debe pasar a **Firing**. Después, **restaurar `500ms`**.
+
+### A tener en cuenta
+
+- **No valen las métricas `traces_spanmetrics_*` de Prometheus.** Clasifican por el estado del tramo, y
+  aquí los `401` salen como error, cuando este SLO los cuenta como buenos.
+- La regla y las trazas se pierden al borrar el contenedor, también con `make db-down`: no hay volumen.
+- En local salta enseguida: con 50 peticiones, una sola lenta ya es el 2 %.
+
+## Lo que falta para medirlo de verdad
 
 Hoy el objetivo está **definido, pero no se puede evaluar**:
 
 - Producción no exporta trazas: no tiene `OTEL_EXPORTER_OTLP_ENDPOINT`.
 - El servicio `observability` es local y sin volumen, así que no conserva 28 días de datos.
-- La alerta no está dada de alta en ninguna herramienta: no avisa a nadie. Además, el Tempo local no
-  admite recuentos de más de 24 horas con su configuración actual, y la alerta necesita 3 días.
+- La alerta no está dada de alta en ninguna herramienta: no avisa a nadie. Los pasos
+  están en [Cómo configurar la alerta en Grafana](#cómo-configurar-la-alerta-en-grafana).
 - Si el proceso está caído no hay tramo: esas peticiones no aparecen como malas **y la alerta no salta**.
 - Si algún día se muestrean las trazas, contarlas dejará de dar el total de peticiones.
