@@ -31,4 +31,13 @@ export default await Env.create(new URL('../', import.meta.url), {
   DB_USER: Env.schema.string(),
   DB_PASSWORD: Env.schema.secret(),
   DB_DATABASE: Env.schema.string(),
+
+  // Observabilidad (@adonisjs/otel). Opcionales a propósito: la CI y el
+  // despliegue no las traen, y config/otel.ts tiene valores por defecto. El
+  // endpoint no lo lee la aplicación sino el exportador OTLP de OpenTelemetry,
+  // directamente de process.env; se declara aquí para que se valide su forma.
+  APP_NAME: Env.schema.string.optional(),
+  APP_VERSION: Env.schema.string.optional(),
+  APP_ENV: Env.schema.enum.optional(['development', 'staging', 'production'] as const),
+  OTEL_EXPORTER_OTLP_ENDPOINT: Env.schema.string.optional({ format: 'url', tld: false }),
 })
