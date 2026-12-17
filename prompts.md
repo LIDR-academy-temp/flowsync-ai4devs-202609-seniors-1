@@ -250,3 +250,14 @@ el cambio de kernel.ts puedes comprobar si lo hizo el instalador de otel?
 ```
 
 **Qué salió:** sí, lo hizo el instalador. El `configure.js` de `@adonisjs/otel` registra el middleware con `registerMiddleware('router', ..., position: 'before')`, y el diff de `kernel.ts` es esa línea (`() => import('@adonisjs/otel/otel_middleware')`) al principio de `router.use`. Lo mismo ocurre con el resto de cambios de integración (otel.ts, config/otel.ts, el provider en adonisrc.ts y las variables de entorno). No lo he tocado a mano.
+
+## Prompt 20
+
+**Modelo:** Haiku 5.5
+**Herramienta:** Claude Code
+
+```
+No incluyas backend/.env. Debes incluir HALLAZGOS.md, docs/slo/api.md y prompts.md
+```
+
+**Qué salió:** commit `d91036b` en `slo-raul-martin` con esos tres ficheros (306 inserciones, 8 borrados). `backend/.env` no está en el índice. Quedan sin commitear los cambios de instrumentación (`backend/`, `compose.yaml`, `backend/otel.ts`, `backend/config/otel.ts`).

@@ -50,5 +50,14 @@ services:
       retries: 30
       start_period: 5s
 
+  # Observabilidad (OpenTelemetry): Grafana + Tempo + Loki + Prometheus en una imagen.
+  # No depende de las bases de datos: `docker compose up -d observability`.
+  observability:
+    image: grafana/otel-lgtm
+    ports:
+      - '3000:3000'   # interfaz Grafana
+      - '4317:4317'   # recepción OTLP gRPC
+      - '4318:4318'   # recepción OTLP HTTP (la que usa la app)
+
 volumes:
   db-data:
