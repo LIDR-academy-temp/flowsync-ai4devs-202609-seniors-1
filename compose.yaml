@@ -50,5 +50,16 @@ services:
       retries: 30
       start_period: 5s
 
+  # Destino local de observabilidad (Grafana + Loki + Tempo + Prometheus + OTel
+  # Collector en una imagen). Solo loopback: la UI de Grafana y los receptores OTLP
+  # no llevan autenticación, así que no se publican en todas las interfaces.
+  #   3000 Grafana · 4317 OTLP gRPC · 4318 OTLP HTTP
+  observability:
+    image: grafana/otel-lgtm
+    ports:
+      - '127.0.0.1:3000:3000'
+      - '127.0.0.1:4317:4317'
+      - '127.0.0.1:4318:4318'
+
 volumes:
   db-data:
