@@ -22,14 +22,53 @@ Borra el ejemplo de abajo cuando escribas el primero.
 
 ## Prompt 1
 
-**Modelo:** Opus 1M xHigh
-**Herramienta:** Claude Code
+**Modelo:** Sonnet 5.5
+**Herramienta:** Claude Code (modo auto activado)
 
 ```
-Este es el ejemplo. Bórralo.
+Escribe la spec viva de lo que el sistema hace HOY en el vertical de cuentas y acceso de FlowSync: registro, inicio de sesión, sesión y perfil. Cubre las dos capas, backend (lo que pasa por la API) y frontend (lo que una persona ve y puede hacer en pantalla). No incluyas nada que no sea cuentas y acceso, aunque quieras ofrecerte a seguir con otra cosa.
 
-El prompt va aquí dentro, entero y con sus saltos de línea,
-para que se sepa dónde empieza y dónde acaba.
+Guárdala en docs/spec-viva/mb.md (crea la carpeta si no existe), no en el chat.
+
+Formato obligatorio:
+- Arriba, un "## Purpose" de una o dos frases.
+- Debajo, "## Requirements" y, colgando de él, "### Requirement:" en los que el sistema SHALL hacer algo.
+- Bajo cada requisito, al menos un "#### Scenario:" con dos viñetas: **WHEN** y **THEN**. No uses GIVEN: la precondición va dentro del WHEN.
+- Escribe en castellano, salvo las mayúsculas de la RFC (SHALL, MUST…).
+
+Reglas duras:
+- Nada de secciones ADDED, MODIFIED ni REMOVED: esto no es un delta, es la verdad actual del sistema.
+- Solo comportamiento observable desde fuera: en la API, la petición y la respuesta; en la pantalla, lo que se ve y se puede hacer. Ni un nombre de clase, de archivo ni de ruta de código.
+- No modifiques ningún archivo del código. Solo crea docs/spec-viva/mb.md.
+- Al terminar, dime cuántos requisitos has escrito, y nada más.
 ```
 
-**Qué salió:** (opcional, una línea) funcionó a la primera / tuve que insistir / me inventó una ruta que no existe.
+**Qué salió:** no funcionó como quería. Con el modo auto activado, además de la spec hizo commit, push, abrió un pull request y lanzó un subagente revisor, sin que se lo pidiera.
+
+---
+
+## Prompt 2
+
+**Modelo:** Sonnet 5.5
+**Herramienta:** Claude Code (modo auto desactivado)
+
+```
+Escribe la spec viva de lo que el sistema hace HOY en el vertical de cuentas y acceso de FlowSync: registro, inicio de sesión, sesión y perfil. Cubre las dos capas, backend (lo que pasa por la API) y frontend (lo que una persona ve y puede hacer en pantalla). No incluyas nada que no sea cuentas y acceso, aunque quieras ofrecerte a seguir con otra cosa.
+
+Guárdala en docs/spec-viva/mb.md (crea la carpeta si no existe), no en el chat.
+
+Formato obligatorio:
+- Arriba, un "## Purpose" de una o dos frases.
+- Debajo, "## Requirements" y, colgando de él, "### Requirement:" en los que el sistema SHALL hacer algo.
+- Bajo cada requisito, al menos un "#### Scenario:" con dos viñetas: **WHEN** y **THEN**. No uses GIVEN: la precondición va dentro del WHEN.
+- Escribe en castellano, salvo las mayúsculas de la RFC (SHALL, MUST…).
+
+Reglas duras:
+- Nada de secciones ADDED, MODIFIED ni REMOVED: esto no es un delta, es la verdad actual del sistema.
+- Solo comportamiento observable desde fuera: en la API, la petición y la respuesta; en la pantalla, lo que se ve y se puede hacer. Ni un nombre de clase, de archivo ni de ruta de código.
+- No modifiques ningún archivo del código. Solo crea docs/spec-viva/mb.md.
+- No hagas commit, ni push, ni abras ningún pull request, ni lances subagentes. Para en cuanto el archivo esté escrito.
+- Al terminar, dime cuántos requisitos has escrito, y nada más.
+```
+
+**Qué salió:** funcionó a la primera. Escribió 15 requisitos y se paró sin tocar git.
