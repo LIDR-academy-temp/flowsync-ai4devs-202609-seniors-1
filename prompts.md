@@ -1,35 +1,70 @@
 # Prompts
+## Ejercicio 4 · Trazabilidad: «Lo que cada tarea muestra de su responsable»
 
-Aquí van **todos los prompts que lanzaste** para hacer el ejercicio, en el orden en que los
-lanzaste, con el modelo y la herramienta de cada uno.
+Herramienta: Claude Code · Modelo: [Sonnet 5.5 effort medio]
 
-Esto no es papeleo. Lo que se revisa es **cómo pediste las cosas**, no solo lo que salió: un
-resultado flojo con un prompt bueno y un resultado flojo con un prompt vago necesitan feedback
-distinto, y sin este archivo no se distinguen.
+### Prompt 1 · Matriz de trazabilidad
 
-## Cómo rellenarlo
+Actúa como un ingeniero sénior de QA especializado en verificación de requisitos y trazabilidad.
 
-- Un apartado `## Prompt N` por cada prompt.
-- **Pega el prompt tal cual lo lanzaste**, dentro del bloque de código, aunque ocupe diez líneas
-  y aunque tenga faltas. No lo reescribas para que quede bien: el que arreglaste mentalmente
-  después no es el que lanzaste.
-- Incluye también los que **no funcionaron**. Suelen ser los más útiles de leer.
-- `Modelo` y `Herramienta` en todos. Si cambiaste de una a otra a mitad, se nota aquí.
+**Objetivo**
 
-Borra el ejemplo de abajo cuando escribas el primero.
+Construir una matriz de trazabilidad que permita identificar si cada scenario del requisito «Lo que cada tarea muestra de su responsable» está cubierto por las pruebas existentes.
 
----
+**Alcance**
 
-## Prompt 1
+- Especificación: `openspec/specs/tasks/spec.md`.
+- Requisito: exclusivamente «Lo que cada tarea muestra de su responsable».
+- Pruebas: `backend/tests/`.
 
-**Modelo:** Opus 1M xHigh
-**Herramienta:** Claude Code
+**Procedimiento**
 
-```
-Este es el ejemplo. Bórralo.
+1. Lee el requisito e identifica todos sus scenarios.
+2. Anota el número total de scenarios antes de comenzar.
+3. Analiza cada scenario individualmente.
+4. Busca los tests potencialmente relacionados.
+5. Abre y lee cada test candidato, comprobando sus precondiciones y assertions.
+6. Contrasta el comportamiento esperado en la especificación con lo que realmente verifica el test.
+7. Clasifica cada scenario según las evidencias encontradas.
 
-El prompt va aquí dentro, entero y con sus saltos de línea,
-para que se sepa dónde empieza y dónde acaba.
-```
+**Criterios de clasificación**
 
-**Qué salió:** (opcional, una línea) funcionó a la primera / tuve que insistir / me inventó una ruta que no existe.
+- Cubierto: el test verifica explícitamente el comportamiento exigido.
+- No cubierto: se confirma que no existe una prueba que cubra completamente el scenario.
+- No lo sé: las evidencias disponibles no permiten determinarlo con certeza.
+
+No confundas el nombre de un test con su cobertura real. Si encuentras una cobertura parcial, indica qué comportamiento queda sin verificar.
+
+**Formato obligatorio**
+
+Scenarios en el requisito: N · Cubiertos: N
+
+| Scenario | Test que lo cubre | Estado | Qué te faltó |
+|---|---|---|---|
+
+Una fila por scenario, utilizando el nombre exacto del test. Si no identificas un test concreto, deja vacía su columna.
+
+Justifica brevemente las incertidumbres y mantén la matriz lo suficientemente compacta para que quepa en una pantalla.
+
+**Restricciones**
+
+- No inventes evidencias.
+- No crees nuevos tests.
+- No modifiques los tests existentes.
+- No modifiques código de aplicación ni especificaciones.
+- No amplíes el alcance a otros requisitos.
+- No resuelvas ambigüedades mediante suposiciones.
+
+**Entregable**
+
+Guarda la matriz en `docs/verificacion/mb.md`.
+
+Este es el único archivo cuya creación o modificación está autorizada.
+
+Incluye los totales por estado y comunica cualquier limitación encontrada.
+
+Finaliza al completar la matriz. No avances a la creación de tests.
+
+### Prompt 2 · Pruebas que faltan
+
+Escribe las pruebas de los escenarios no cubiertos en backend/tests/functional/tasks/, con el mismo estilo que las de auth. No toques nada fuera de backend/tests. Si una falla, no arregles el código ni ajustes la prueba: dímelo. No hagas commit, push ni PR.
