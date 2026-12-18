@@ -8,21 +8,12 @@ Escribe **una sola línea por punto**, con tus palabras y con lo que mediste, no
 
 ## 1. Cuántas trazas y dónde se fue el tiempo
 
-Cuántas trazas distintas llegaron (`docker compose logs observability | grep "Trace ID" | sort -u | wc -l`)
-y qué tramo consumió más tiempo en la más lenta, con los datos que anotaste. Si no llegó ninguna, dilo.
-
--
+Ninguna. Las trazas no salían en los logs de grafana, pero sí en el datasource `Tempo`. La traza más lenta fue `GET /api/v1/account/profile` con 119 ms, seguida de \`POST /api/v1/auth/login\`, con 57ms.
 
 ## 2. Qué cambiaste para que llegaran
 
-Qué cambiaste para conseguir que llegaran. Si al principio no aparecieron, explica cuál era el
-problema. Si funcionó al primer intento, indícalo también.
-
--
+No cambié nada. Le di al agente las advertencias para que fuera a tiro hecho. Simplemente tuve que buscar en el datasource `Tempo`.
 
 ## 3. Tu presupuesto de error
 
-Cuánto presupuesto de error obtuviste, en peticiones, y si te parece mucho o poco para un mes de
-uso real de FlowSync.
-
--
+SLO del 99 % con un volumen supuesto de 20.000 peticiones en 28 días, así que el presupuesto es de 200 peticiones malas (unas 7 al día). Para hacer una aplicación cutre me parece más que aceptable. Si esperas ganar dinero con esa calidad creo que es ser demasiado conformista.
