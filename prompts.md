@@ -1,10 +1,13 @@
 # Prompts
+
 ## Ejercicio 4 · Trazabilidad: «Lo que cada tarea muestra de su responsable»
 
-Herramienta: Claude Code · Modelo: [Sonnet 5.5 effort medio]
+## Prompt 1 · Matriz de trazabilidad
 
-### Prompt 1 · Matriz de trazabilidad
+**Modelo:** Sonnet 5.5 (esfuerzo medio)
+**Herramienta:** Claude Code
 
+```
 Actúa como un ingeniero sénior de QA especializado en verificación de requisitos y trazabilidad.
 
 **Objetivo**
@@ -64,7 +67,17 @@ Este es el único archivo cuya creación o modificación está autorizada.
 Incluye los totales por estado y comunica cualquier limitación encontrada.
 
 Finaliza al completar la matriz. No avances a la creación de tests.
+```
 
-### Prompt 2 · Pruebas que faltan
+**Qué salió:** funcionó a la primera: 3 scenarios, 0 cubiertos.
 
+## Prompt 2 · Pruebas que faltan
+
+**Modelo:** Sonnet 5.5 (esfuerzo medio)
+**Herramienta:** Claude Code
+
+```
 Escribe las pruebas de los escenarios no cubiertos en backend/tests/functional/tasks/, con el mismo estilo que las de auth. No toques nada fuera de backend/tests. Si una falla, no arregles el código ni ajustes la prueba: dímelo. No hagas commit, push ni PR.
+```
+
+**Qué salió:** 4 pruebas; 3 pasan y 1 falla (la lista devuelve el email del responsable).
