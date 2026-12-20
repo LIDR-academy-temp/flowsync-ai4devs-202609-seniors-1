@@ -1,37 +1,22 @@
 # Prompts 
 
 # Inicialico Prompts Marcos Benavent Colomo 19-12-2026
-
-Aquí van **todos los prompts que lanzaste** para hacer el ejercicio, en el orden en que los
-lanzaste, con el modelo y la herramienta de cada uno.
-
-Esto no es papeleo. Lo que se revisa es **cómo pediste las cosas**, no solo lo que salió: un
-resultado flojo con un prompt bueno y un resultado flojo con un prompt vago necesitan feedback
-distinto, y sin este archivo no se distinguen.
-
-## Cómo rellenarlo
-
-- Un apartado `## Prompt N` por cada prompt.
-- **Pega el prompt tal cual lo lanzaste**, dentro del bloque de código, aunque ocupe diez líneas
-  y aunque tenga faltas. No lo reescribas para que quede bien: el que arreglaste mentalmente
-  después no es el que lanzaste.
-- Incluye también los que **no funcionaron**. Suelen ser los más útiles de leer.
-- `Modelo` y `Herramienta` en todos. Si cambiaste de una a otra a mitad, se nota aquí.
-
-Borra el ejemplo de abajo cuando escribas el primero.
-
----
-
 ## Prompt 1
 
-**Modelo:** Opus 1M xHigh
-**Herramienta:** Claude Code
-
-```
-Este es el ejemplo. Bórralo.
-
-El prompt va aquí dentro, entero y con sus saltos de línea,
-para que se sepa dónde empieza y dónde acaba.
+```text
+Lee las reglas de proceso de `CLAUDE.md` y contrástalas contra los últimos 15 commits de este repositorio y el estado actual del árbol. Para cada regla, una fila: qué dice, qué evidencia has mirado, y si se ha cumplido, no se ha cumplido, o no se puede comprobar desde el historial. Usa solo lo que puedas verificar con comandos de git y leyendo archivos: si una regla no deja rastro comprobable, dilo en vez de suponer. No cambies ningún archivo: esto es una auditoría, no un arreglo.
 ```
 
-**Qué salió:** (opcional, una línea) funcionó a la primera / tuve que insistir / me inventó una ruta que no existe.
+- **Modelo:** Sonnet
+- **Herramienta:** Claude Code
+- **Qué salió:** Tabla de 5 reglas, pero mezcló mis commits de prueba (`41d8aa5`, `8d842d6`, este último con reflog) con los del curso, y faltaba la columna «qué harías con ella».
+
+## Prompt 2
+
+```text
+Repite la auditoría limitándote a los 15 últimos commits de `upstream/s5/start` (`git log upstream/s5/start -15`). Ignora los commits de la rama `auditoria-mb` y no uses el reflog. Una fila por regla de proceso de `CLAUDE.md`, con estas columnas: qué pide la regla (una frase), qué has revisado (comando o archivo), veredicto (se cumple, no se cumple, o no se puede comprobar con la información disponible), evidencia (una línea) y qué harías con ella (dejarla, borrarla o convertirla en una comprobación automática). No cambies ningún archivo.
+```
+
+- **Modelo:** Sonnet
+- **Herramienta:** Claude Code
+- **Qué salió:** Funcionó: solo commits de `upstream/s5/start` (de `a3bb962` a `b955a72`) y las cinco columnas. Comprobé a mano la fila 3 con `git show --stat cbe9617`.
