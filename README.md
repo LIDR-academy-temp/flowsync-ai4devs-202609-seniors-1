@@ -1,5 +1,5 @@
 <!-- Generado desde la lección de ejercicio del módulo: no se edita a mano. -->
-
+# Marcos Benavent Colomo ..
 # Ejercicio FlowSync: mide qué está probado de verdad
 
 Es la última lección del módulo y la que más se subestima: **leerla** son nueve minutos, **hacerla** lleva bastante más (10 de entorno e instalación y unos 45 de la tarea), más unos 5 si abres las lecturas mínimas. No la abras la noche anterior a las 23:50.
