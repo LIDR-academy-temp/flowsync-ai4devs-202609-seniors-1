@@ -50,5 +50,19 @@ services:
       retries: 30
       start_period: 5s
 
+  # Recolector de OpenTelemetry: recibe las trazas del backend y las escribe en
+  # sus registros con el exportador `debug` (`docker compose logs observability`).
+  # Se arranca solo, sin tocar las bases: `docker compose up -d observability`.
+  # Configuración en observability/otel-collector.yaml.
+  observability:
+    image: otel/opentelemetry-collector-contrib:0.162.0
+    command: ['--config=/etc/otelcol-contrib/config.yaml']
+    volumes:
+      - ./observability/otel-collector.yaml:/etc/otelcol-contrib/config.yaml:ro
+    ports:
+      # Solo loopback, como `db`: el recolector no autentica a quien le envía.
+      - '127.0.0.1:4317:4317' # OTLP gRPC
+      - '127.0.0.1:4318:4318' # OTLP HTTP
+
 volumes:
   db-data:

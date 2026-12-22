@@ -66,6 +66,11 @@ export default defineRailway(() => {
       DB_USER: db.env.POSTGRES_USER,
       DB_DATABASE: db.env.POSTGRES_DB,
       DB_PASSWORD: db.env.POSTGRES_PASSWORD,
+      // Las tres que añade @adonisjs/otel: `start/env.ts` las exige y sin ellas
+      // la API no arranca. APP_VERSION es la de `backend/package.json`.
+      APP_NAME: 'flowsync-api',
+      APP_VERSION: '0.0.0',
+      APP_ENV: 'production',
       APP_URL: preserve(),
       APP_KEY: preserve(),
     },
