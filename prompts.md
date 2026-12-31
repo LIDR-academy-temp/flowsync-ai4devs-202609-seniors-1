@@ -28,3 +28,19 @@ Anade una barra de progreso sobre la pantalla de tareas, encima del listado most
 ```
 
 **Qué salió:** antes de implementar preguntó qué debía medir la barra, porque sobre lo visible solo podía marcar 0 % o 100 %; se eligió medir las hechas sobre todas las tareas del equipo.
+
+## Prompt 2
+
+**Modelo:** Sonnet 5.6
+**Herramienta:** Claude Code
+
+```
+Implementa lo siguiente:
+Un hook que avise cuando se escriba un color a pelo en frontend/src/. Vive en .claude/hooks/, se registra en .claude/settings.json, y tienes un modelo ya escrito al lado: .claude/hooks/migracion-con-vuelta.sh, que hace exactamente esta forma de trabajo sobre otra cosa. Avisa, no bloquea, y frontend/src/index.css queda fuera, porque es la capa donde el valor literal sí se escribe.
+
+Anade una regla en el CLAUDE.md del repositorio para que cada nueva pieza unitaria y reusable se construya en su propio archivo en src/frontend/src/components/ui, luego se utilizara en las diferentes capas de componentes y paginas
+
+Anade este prompt al achivo prompts.md
+```
+
+**Qué salió:** el hook `color-a-pelo.sh` y la regla en `CLAUDE.md`. El modelo citado, `migracion-con-vuelta.sh`, no existe en el repositorio, así que se siguió el estilo de los otros hooks; la ruta `src/frontend/...` se escribió como `frontend/src/components/ui/`, que es la real.
