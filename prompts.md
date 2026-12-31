@@ -44,3 +44,14 @@ Anade este prompt al achivo prompts.md
 ```
 
 **Qué salió:** el hook `color-a-pelo.sh` y la regla en `CLAUDE.md`. El modelo citado, `migracion-con-vuelta.sh`, no existe en el repositorio, así que se siguió el estilo de los otros hooks; la ruta `src/frontend/...` se escribió como `frontend/src/components/ui/`, que es la real.
+
+## Prompt 3
+
+**Modelo:** Sonnet 5.6
+**Herramienta:** Claude Code
+
+```
+cambie el color de tu barra por un azul escrito a pelo, anade el promt a prompts.md
+```
+
+**Qué salió:** el relleno de la barra de progreso pasó de `bg-primary` a `bg-[#2563eb]`. El hook `color-a-pelo.sh` avisó al editar, sin bloquear, y el literal se dejó porque era lo pedido.
