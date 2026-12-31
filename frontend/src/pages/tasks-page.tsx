@@ -7,6 +7,7 @@ import { useAuth } from '@/auth/use-auth'
 import { useAuthForm } from '@/auth/use-auth-form'
 import { TaskItem } from '@/components/task-item'
 import { TaskFilter } from '@/components/task-filter'
+import { TaskProgress } from '@/components/task-progress'
 import { FieldError } from '@/components/field-error'
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
@@ -45,6 +46,9 @@ export function TasksPage() {
   // Cuántas tareas hechas hay, para distinguir «el espacio está vacío» de
   // «no queda nada abierto». Solo se resuelve cuando hace falta.
   const [doneCount, setDoneCount] = useState<number | null>(null)
+  // Todas las tareas del equipo, para el progreso: la lista solo trae las del
+  // alcance pedido. `null` mientras no se sabe.
+  const [teamTasks, setTeamTasks] = useState<Task[] | null>(null)
   const [title, setTitle] = useState('')
   const [statusError, setStatusError] = useState<string | null>(null)
   // Lo que una acción mía se ha llevado fuera de la vista actual. No es un
@@ -110,6 +114,27 @@ export function TasksPage() {
             ? error.message
             : 'No hemos podido cargar las tareas.',
         )
+      })
+
+    return () => {
+      cancelled = true
+    }
+  }, [token, statusParam])
+
+  // La API no tiene un alcance que junte las hechas con el resto, así que son
+  // dos consultas. Se repiten al cambiar de filtro para no quedarse atrás
+  // respecto a la lista. Si fallan, no hay barra: mejor que una cifra falsa.
+  useEffect(() => {
+    if (!token) return
+
+    let cancelled = false
+
+    Promise.all([api.listTasks(token), api.listTasks(token, 'done')])
+      .then(([open, done]) => {
+        if (!cancelled) setTeamTasks([...open, ...done])
+      })
+      .catch(() => {
+        if (!cancelled) setTeamTasks(null)
       })
 
     return () => {
@@ -218,6 +243,14 @@ export function TasksPage() {
   // confianza, y aquí es donde se nota si no lo era.
   const activeStatus = TASK_STATUSES.find((status) => status === statusParam)
 
+  // Lo que hay en `tasks` manda sobre `teamTasks`: ahí están ya las altas y
+  // los cambios de estado de esta pantalla, y la barra se mueve con ellos.
+  const progressTasks =
+    teamTasks &&
+    tasks &&
+    new Map([...teamTasks, ...tasks].map((task) => [task.id, task.status]))
+  const progressStatuses = progressTasks ? [...progressTasks.values()] : []
+
   return (
     <div className="bg-muted/40 min-h-svh">
       <header className="bg-background border-b">
@@ -277,6 +310,17 @@ export function TasksPage() {
         <div className="mb-6">
           <TaskFilter value={statusParam} onChange={handleFilter} />
         </div>
+
+        {progressStatuses.length > 0 && !invalidFilter && !loadError && (
+          <div className="mb-6">
+            <TaskProgress
+              done={
+                progressStatuses.filter((status) => status === 'done').length
+              }
+              total={progressStatuses.length}
+            />
+          </div>
+        )}
 
         {(formError || statusError || loadError) && (
           <Alert variant="destructive" className="mb-6">
