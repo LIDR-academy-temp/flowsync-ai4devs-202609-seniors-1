@@ -6,21 +6,14 @@ porque lo que se discute en el directo es dónde te chocaste.
 
 Escribe **una sola línea por punto**, con tus palabras y con lo que mediste, no con lo que suponías.
 
-## 1. Las filas que cambian y la rama
+## 1. Dónde aterrizó la pieza y con qué valores
 
-Cuántas filas cambian de valor en tu cambio de esquema, medido con una consulta, y en qué rama del
-árbol de reversibilidad cae. Si tu migración no toca datos, dilo tal cual: también es una respuesta.
+La pieza fue creada en frontend/src/components/ y con valores nuevos, ninguno desde el frontend/src/index.css.
 
--
+## 2. Qué crees que decidió eso.
 
-## 2. Lo que la batería de pruebas no podía ver
+El agente por si solo no tuvo ninguna indicacion de como elegir. El mismo inviento lo que considero correcto.
 
-Una cosa que la batería de pruebas no podía ver. Si no encontraste ninguna, escribe qué buscaste y dónde.
+## 3. Qué avisó el guardarraíl y qué no pudo ver
 
--
-
-## 3. Tu duda
-
-De qué dudaste, o qué no pudiste comprobar.
-
--
+De que se insertaba un color a pelo y donde se anadia. No comprueba si el color se vera correcto o si es correcto, eso necesita la revision humana
