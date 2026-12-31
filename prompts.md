@@ -16,20 +16,15 @@ distinto, y sin este archivo no se distinguen.
 - Incluye también los que **no funcionaron**. Suelen ser los más útiles de leer.
 - `Modelo` y `Herramienta` en todos. Si cambiaste de una a otra a mitad, se nota aquí.
 
-Borra el ejemplo de abajo cuando escribas el primero.
-
 ---
 
 ## Prompt 1
 
-**Modelo:** Opus 1M xHigh
+**Modelo:** Sonnet 5.6
 **Herramienta:** Claude Code
 
 ```
-Este es el ejemplo. Bórralo.
-
-El prompt va aquí dentro, entero y con sus saltos de línea,
-para que se sepa dónde empieza y dónde acaba.
+Anade una barra de progreso sobre la pantalla de tareas, encima del listado mostrando la cantida de tareas que se estan viendo estan en estado done con respecto al total de tareas listadas
 ```
 
-**Qué salió:** (opcional, una línea) funcionó a la primera / tuve que insistir / me inventó una ruta que no existe.
+**Qué salió:** antes de implementar preguntó qué debía medir la barra, porque sobre lo visible solo podía marcar 0 % o 100 %; se eligió medir las hechas sobre todas las tareas del equipo.
